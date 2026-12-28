@@ -31,7 +31,7 @@ const ES = {
   'Next, choose your mail app. The PDF will be attached. The office email is copied, so just paste it in "To".':'Ahora escoge tu app de correo. El PDF ya va adjunto. El correo de la oficina queda copiado: solo pégalo en "Para".',
   'The PDF will download and your email will open. Attach the PDF before sending.':'Se va a descargar el PDF y se abrirá tu correo. Adjunta el PDF antes de enviar.',
   // Receipts
-  'Receipts':'Recibos','Receipt':'Recibo','+ Add receipt':'+ Agregar recibo','Receipts only':'Solo recibos',
+  'Receipts':'Recibos','Receipt':'Recibo','+ Add receipt':'+ Agregar recibo','Send receipts only':'Enviar solo recibos',
   'Take a photo of each receipt from this week. They go at the end of the PDF.':'Toma foto de cada recibo de esta semana. Salen al final del PDF.',
   '1 receipt':'1 recibo','%s receipts':'%s recibos','See photo':'Ver foto','Store or what it was':'Tienda o qué fue','Amount':'Cantidad',
   'Delete receipt':'Borrar recibo','Delete this receipt?':'¿Borrar este recibo?','Receipt added':'Recibo agregado',
