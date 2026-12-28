@@ -174,6 +174,8 @@ select.field{font-weight:500!important;padding-right:26px;background:#fff url("d
 .punch:disabled{background:var(--muted)}
 .ask{text-align:left;border-top:1px solid var(--line);padding-top:14px}
 .ask div{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}.ask form{display:flex;gap:8px}
+.nolunch{border:1px solid var(--line2);background:#fff;border-radius:8px;min-height:38px;padding:0 12px;margin-top:8px;font-size:.84rem;font-weight:650}
+.nolunch[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
 .tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .hrs{margin:0}.hrs .field{width:76px;display:block;text-align:center;font-weight:700;color:var(--ink)}
 .row .btn:disabled,.weekbar .btn:disabled{opacity:.45;cursor:default}

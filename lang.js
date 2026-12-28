@@ -31,6 +31,7 @@ const ES = {
   'Next, choose your mail app. The PDF will be attached. The office email is copied, so just paste it in "To".':'Ahora escoge tu app de correo. El PDF ya va adjunto. El correo de la oficina queda copiado: solo pégalo en "Para".',
   'The PDF will download and your email will open. Attach the PDF before sending.':'Se va a descargar el PDF y se abrirá tu correo. Adjunta el PDF antes de enviar.',
   // Crew clock
+  'No lunch':'Sin lonche',', minus 30 min lunch':', menos 30 min de lonche',
   "Where are you?":"¿Dónde estás?",
   "Another place":"Otro lugar",
   "Your foreman will see: %s":"Tu foreman va a ver: %s",
@@ -76,7 +77,7 @@ const ES = {
   "Working now":"Trabajando ahora",
   "since %s":"desde %s",
   "Nobody is clocked in.":"Nadie ha marcado entrada.",
-  "Subtract lunch or any time they did not work, then approve. Location is only checked at clock in and clock out.":"Quita el lonche o el tiempo que no trabajaron y aprueba. La ubicación solo se revisa al marcar entrada y salida.",
+  "30 minutes of lunch are already taken off when someone works more than 5 hours. Take off any other time they did not work, then approve. Location is only checked at clock in and clock out.":"Ya se quitan 30 minutos de lonche cuando alguien trabaja más de 5 horas. Quita cualquier otro tiempo que no trabajaron y aprueba. La ubicación solo se revisa al marcar entrada y salida.",
   "Approve the %s that were at the job":"Aprobar los %s que estaban en la obra",
   "Approve these hours?":"¿Aprobar estas horas?",
   "Change":"Cambiar",

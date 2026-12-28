@@ -26,6 +26,7 @@ Este repositorio es público: aquí no van nombres de personas, correos, precios
 - En la oficina se suman las hojas de todos los foremen antes de calcular overtime.
 - Reloj: el trabajador marca, el foreman revisa y aprueba, y solo lo aprobado pasa a la hoja. La oficina no corrige marcas: eso es del foreman.
 - Reloj: llegar antes de la hora de entrada no suma. Hay una hora normal y se puede cambiar por día (colados a las 5 AM). Entrada y salida van a los 15 minutos MÁS CERCANOS, no siempre en contra del trabajador. La hora real nunca se cambia.
+- Reloj: se quitan 30 minutos de lonche solos, una vez al día, si trabajó más de 5 horas. El foreman toca "No lunch" si no lo tomaron.
 - Reloj: si se le olvida a alguien, lo pone el foreman y queda marcado así. Fuera de la obra, la app pregunta dónde está (White Cap, Home Depot, R&W, oficina, otro).
 - Reloj: la ubicación solo se revisa al marcar y solo se guarda la distancia. No detecta a quien se va al carro a medio turno.
 - Se aceptan decimales con punto o coma (9.5, 9,5, 8.25).

@@ -15,6 +15,17 @@ const dayOf=iso=>toISO(new Date(iso));
 const dayKey=iso=>DAYS[(new Date(iso).getDay()+3)%7];
 const dayName=iso=>`${DS[dayKey(iso)]} ${new Date(iso).getDate()}`;
 
+// Lunch: 30 minutes, once a day, on the person's longest shift. "No lunch" is
+// remembered on this phone until the hours are approved.
+let noLunch=[]; try{ if(!DEMO) noLunch=JSON.parse(localStorage.getItem('csp_nolunch')||'[]'); }catch(e){}
+const length=s=>new Date(s.ended_at)-new Date(s.started_at);
+const longest=s=>!shifts.some(x=>x.id!==s.id&&x.ended_at&&x.worker_id===s.worker_id&&dayOf(x.started_at)===dayOf(s.started_at)&&(length(x)>length(s)||length(x)===length(s)&&x.id<s.id));
+function toggleLunch(id){
+  noLunch=noLunch.includes(id)?noLunch.filter(x=>x!==id):[...noLunch,id].slice(-300);
+  try{ if(!DEMO) localStorage.setItem('csp_nolunch',JSON.stringify(noLunch)); }catch(e){}
+  delete drafts[id]; drawCrew();
+}
+
 // Suggested hours: coming in before the start of the day doesn't add time, and
 // both taps go to the NEAREST quarter hour (7:07 is 7:00, 7:08 is 7:15). Always
 // rounding against the worker would be shorting their pay.
@@ -23,7 +34,8 @@ const startAt=day=>(starts.find(s=>s.day===day)||starts.find(s=>!s.day))?.at?.sl
 function counted(s){
   const day=dayOf(s.started_at), at=startAt(day), real=+new Date(s.started_at), first=at?+new Date(`${day}T${at}:00`):0;
   const from=Math.max(first,Math.round(real/QUARTER)*QUARTER), to=Math.round(new Date(s.ended_at)/QUARTER)*QUARTER;
-  return {from:new Date(from),to:new Date(to),hours:Math.max(0,(to-from)/36e5),early:first-real>60*6e4}; // over an hour early: maybe the day started earlier
+  const worked=Math.max(0,(to-from)/36e5), lunch=worked>5&&longest(s)&&!noLunch.includes(s.id);
+  return {from:new Date(from),to:new Date(to),worked,lunch,hours:worked-(lunch?.5:0),early:first-real>60*6e4}; // over an hour early: maybe the day started earlier
 }
 const say=e=>toast(t(ES[e?.message]?e.message:'Something went wrong. Check your signal and try again.'));
 
@@ -112,9 +124,10 @@ function drawCrew(){
   const keep={}; ['new-worker','new-site','new-radius','f-who','f-day','f-in','f-out'].forEach(id=>{ if($(id)) keep[id]=$(id).value; });
   const days=[...new Set(review.map(s=>dayOf(s.started_at)))].sort();
   const counts=s=>{ if(!s.ended_at||s.hours!=null) return ''; const c=counted(s);
-    return `<small>${c.hours?t('Counts %s – %s',time(c.from),time(c.to)):t('Counts 0 h')}</small>${c.early?`<small class="err">${t('Came in over an hour early. If the day started earlier, change the start above.')}</small>`:''}`; };
+    return `<small>${c.worked?t('Counts %s – %s',time(c.from),time(c.to))+(c.lunch?t(', minus 30 min lunch'):''):t('Counts 0 h')}</small>${c.early?`<small class="err">${t('Came in over an hour early. If the day started earlier, change the start above.')}</small>`:''}`; };
   const card=s=>`<div class="row shift"><div class="who"><strong>${esc(s.worker_name)}</strong><small>${dayName(s.started_at)} · ${time(s.started_at)} – ${s.ended_at?time(s.ended_at):t('no clock out')}${s.site_name?' · '+esc(s.site_name):''}</small>${counts(s)}
-      <div class="tags">${placeTag(s.in_place,s.in_ft,'In','',s.in_note)}${s.ended_at&&s.out_place?placeTag(s.out_place,s.out_ft,'Out',s.out_site!==s.site_name&&s.out_site,s.out_note):''}</div></div>
+      <div class="tags">${placeTag(s.in_place,s.in_ft,'In','',s.in_note)}${s.ended_at&&s.out_place?placeTag(s.out_place,s.out_ft,'Out',s.out_site!==s.site_name&&s.out_site,s.out_note):''}</div>
+      ${s.hours==null&&s.ended_at&&(counted(s).lunch||noLunch.includes(s.id))?`<button class="nolunch" aria-pressed="${noLunch.includes(s.id)}" onclick="toggleLunch('${s.id}')">${t('No lunch')}</button>`:''}</div>
     ${s.hours!=null?`<strong>${num(s.hours)} h</strong><button class="linkbtn" onclick="review('${s.id}',true)">${t('Change')}</button>`
       :!s.ended_at?`<label class="hrs">${t('Clock out')}<input class="field" type="time" id="o-${s.id}" value="${esc(drafts[s.id]||'')}" oninput="drafts['${s.id}']=this.value"></label><button class="btn" onclick="closeShift('${s.id}')">${t('Save')}</button>`
       :`<label class="hrs">${t('Hours')}<input class="field" id="h-${s.id}" inputmode="decimal" maxlength="5" value="${esc(drafts[s.id]??num(counted(s).hours))}" oninput="drafts['${s.id}']=this.value"></label><button class="btn btn-main" onclick="review('${s.id}')">${t('Approve')}</button>`}</div>`;
@@ -123,7 +136,7 @@ function drawCrew(){
     <button class="btn push" onclick="loadCrew()">${t('Refresh')}</button></div>
   ${current?`<section class="panel"><h2>${t('Working now')} (${now.length})</h2>${now.map(s=>`<div class="row"><div class="who"><strong>${esc(s.worker_name)}</strong><small>${t('since %s',time(s.started_at))}${s.site_name?' · '+esc(s.site_name):''}</small></div>${placeTag(s.in_place,s.in_ft,'In','',s.in_note)}<button class="btn" onclick="closeShift('${s.id}',true)">${t('Clock out')}</button></div>`).join('')||`<p>${t('Nobody is clocked in.')}</p>`}</section>`:''}
   <section class="panel"><h2>${t('To review')} (${review.length})</h2>
-    <p>${t('Subtract lunch or any time they did not work, then approve. Location is only checked at clock in and clock out.')}</p>
+    <p>${t('30 minutes of lunch are already taken off when someone works more than 5 hours. Take off any other time they did not work, then approve. Location is only checked at clock in and clock out.')}</p>
     ${good>1?`<div class="row"><button class="btn" onclick="approveGood()">${t('Approve the %s that were at the job',good)}</button></div>`:''}
     ${days.map(d=>`<div class="row dayrow"><strong>${DS[dayKey(d+'T12:00:00')]} ${parseISO(d).getDate()}</strong><label class="push">${t('Work started at')}<input class="field" type="time" value="${startAt(d)}" onchange="saveStart('${d}',this.value)"></label></div>${review.filter(s=>dayOf(s.started_at)===d).map(card).join('')}`).join('')}</section>
   <section class="panel"><h2>${t('Approved')} (${done.length})</h2>${done.map(card).join('')}
