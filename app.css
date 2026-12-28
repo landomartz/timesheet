@@ -176,6 +176,10 @@ select.field{font-weight:500!important;padding-right:26px;background:#fff url("d
 .ask div{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}.ask form{display:flex;gap:8px}
 .nolunch{border:1px solid var(--line2);background:#fff;border-radius:8px;min-height:38px;padding:0 12px;margin-top:8px;font-size:.84rem;font-weight:650}
 .nolunch[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+.second{width:100%;max-width:420px;min-height:52px;margin-bottom:10px}
+.parts{flex:1 1 230px;display:grid;gap:6px;max-width:380px}.parts div{display:grid;grid-template-columns:1fr 76px;gap:6px}
+.parts input:last-child{text-align:center;font-weight:700}
+.nolunch{margin-right:6px}
 .att{border-top:1px solid var(--line);padding:0 16px}
 .att summary{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;padding:10px 0;min-height:48px;cursor:pointer;list-style:none}
 .att summary::-webkit-details-marker{display:none}

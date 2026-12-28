@@ -18,13 +18,42 @@ const dayName=iso=>`${DS[dayKey(iso)]} ${new Date(iso).getDate()}`;
 
 // Lunch: 30 minutes, once a day, on the person's longest shift. "No lunch" is
 // remembered on this phone until the hours are approved.
+// Hours of each job in one shift. The drive counts for the job they go TO.
+// Lunch comes off the longest part. Null when the day was a single job.
+let splits={};
+function jobParts(s){
+  if(!s.moves?.length) return null;
+  const c=counted(s), q=x=>Math.min(+c.to,Math.max(+c.from,Math.round(new Date(x)/QUARTER)*QUARTER)), out=[];
+  const add=(job,ms)=>{ const p=out.find(x=>nameKey(x.job)===nameKey(job)); if(p) p.hours+=ms/36e5; else out.push({job,hours:ms/36e5}); };
+  let at=+c.from, job=s.site_name||s.in_note||'';
+  s.moves.forEach(m=>{ if(!m.arrived_at) return; add(job,Math.max(0,q(m.left_at)-at)); at=Math.max(at,q(m.left_at)); job=m.site||m.note||''; });
+  add(job,Math.max(0,+c.to-at));
+  if(c.lunch){ const big=out.reduce((a,b)=>b.hours>a.hours?b:a); big.hours=Math.max(0,big.hours-.5); }
+  return out;
+}
+const partsOf=s=>splits[s.id]||jobParts(s)?.map(p=>({job:p.job,hours:num(p.hours)}))||null;
+function splitShift(id){
+  const s=shifts.find(x=>x.id===id);
+  splits[id]=[{job:s.site_name||'',hours:drafts[id]??num(counted(s).hours)},{job:s.out_site&&s.out_site!==s.site_name?s.out_site:'',hours:'0'}]; drawCrew();
+}
+function setPart(id,i,k,v){ const s=shifts.find(x=>x.id===id); splits[id]=partsOf(s); splits[id][i][k]=v; $('sum-'+id).textContent=partSum(splits[id]); }
+const partSum=p=>t('Total %s h',num(p.reduce((a,x)=>a+(parseShift(x.hours)||0),0)));
+// What is on screen for a shift: {h,parts}, or null after pointing at what is missing
+function readShift(s){
+  const p=partsOf(s);
+  if(!p){ const h=parseShift($('h-'+s.id).value); if(h===null){ toast(t('Write the hours, from 0 to 24')); $('h-'+s.id).focus(); return null; } return {h}; }
+  const parts=p.map(x=>({job:x.job.trim(),hours:parseShift(x.hours)})), h=Math.round(parts.reduce((a,x)=>a+(x.hours||0),0)*100)/100;
+  if(parts.some(x=>x.hours===null)||h>24){ toast(t('Write the hours, from 0 to 24')); return null; }
+  if(parts.some(x=>x.hours&&!x.job)){ toast(t('Write the name of each job')); return null; }
+  return {h,parts:parts.filter(x=>x.hours)};
+}
 let noLunch=[]; try{ if(!DEMO) noLunch=JSON.parse(localStorage.getItem('csp_nolunch')||'[]'); }catch(e){}
 const length=s=>new Date(s.ended_at)-new Date(s.started_at);
 const longest=s=>!shifts.some(x=>x.id!==s.id&&x.ended_at&&x.worker_id===s.worker_id&&dayOf(x.started_at)===dayOf(s.started_at)&&(length(x)>length(s)||length(x)===length(s)&&x.id<s.id));
 function toggleLunch(id){
   noLunch=noLunch.includes(id)?noLunch.filter(x=>x!==id):[...noLunch,id].slice(-300);
   try{ if(!DEMO) localStorage.setItem('csp_nolunch',JSON.stringify(noLunch)); }catch(e){}
-  delete drafts[id]; drawCrew();
+  delete drafts[id]; delete splits[id]; drawCrew();
 }
 
 // Suggested hours: coming in before the start of the day doesn't add time, and
@@ -60,12 +89,16 @@ function elapsed(){
   const m=Math.max(0,Math.floor((Date.now()+skew-new Date(st.open.started_at))/60000));
   return `${Math.floor(m/60)} h ${String(m%60).padStart(2,'0')} min`;
 }
+const lastMove=s=>s?.moves?.at(-1);
+const driving=s=>!!lastMove(s)&&!lastMove(s).arrived_at;
+const jobNow=s=>lastMove(s)?lastMove(s).site||lastMove(s).note:s.site_name;
 function drawWorker(){
-  const o=st.open;
+  const o=st.open, go=driving(o), main=!o?'in':go?'arrive':'out';
   $('clock').innerHTML=`${demoNote()}<section class="panel clockbox">
     <h2>${esc(st.name)}</h2><p>${esc(st.company)}</p>
-    <div class="clockstate">${o?`${t('Working since %s',time(o.started_at))}<b id="elapsed">${elapsed()}</b>${o.site_name?`<span>${esc(o.site_name)}</span>`:''}`:t('You are not clocked in')}</div>
-    <button class="punch ${o?'out':'in'}" id="punch" onclick="punch(${!o})" ${busy?'disabled':''}>${busy?t('One moment...'):t(o?'Clock out':'Clock in')}</button>
+    <div class="clockstate">${o?`${t('Working since %s',time(o.started_at))}<b id="elapsed">${elapsed()}</b>${go?`<span>${t('Driving to another job since %s',time(lastMove(o).left_at))}</span>`:jobNow(o)?`<span>${esc(jobNow(o))}</span>`:''}`:t('You are not clocked in')}</div>
+    <button class="punch ${main==='out'?'out':'in'}" id="punch" onclick="punch('${main}')" ${busy?'disabled':''}>${busy?t('One moment...'):t({in:'Clock in',out:'Clock out',arrive:'I arrived'}[main])}</button>
+    ${o&&!busy?`<button class="btn second" onclick="punch('${go?'out':'leave'}')">${t(go?'Clock out':'Going to another job')}</button>${go?'':`<p>${t('Your time keeps counting on the way.')}</p>`}`:''}
     <p id="punch-note" role="status">${note||t('Your location is checked only when you tap, to confirm you are at the job. Your foreman sees the distance, not where you are.')}</p>
     ${ask?`<div class="ask"><strong>${t('Where are you?')}</strong><div>${PLACES.map(p=>`<button class="btn" onclick="sendNote('${esc(p)}')">${esc(t(p))}</button>`).join('')}</div>
       <form onsubmit="event.preventDefault();sendNote($('where').value)"><input class="field" id="where" maxlength="60" required placeholder="${t('Another place')}" aria-label="${t('Another place')}"><button class="btn">${t('Send')}</button></form></div>`:''}
@@ -73,17 +106,19 @@ function drawWorker(){
   ${st.recent.length?`<section class="panel"><h2>${t('My last days')}</h2>${st.recent.map(s=>`<div class="row"><div class="who">${dayName(s.started_at)}<small>${time(s.started_at)} – ${s.ended_at?time(s.ended_at):(o&&s.started_at===o.started_at?t('now'):t('no clock out'))}</small></div>
     ${s.hours!=null?`<strong>${num(s.hours)} h</strong><span class="tag ok">${t('Approved')}</span>`:s.ended_at?`<span class="tag wait">${t('In review')}</span>`:''}</div>`).join('')}</section>`:''}`;
 }
-async function punch(isIn){
+async function punch(step){
   if(busy) return;
-  busy=true; ask=false; note=t('Checking your location...'); drawWorker();
-  const pos=await whereAmI();
+  busy=true; ask=false; note=t(step==='leave'?'One moment...':'Checking your location...'); drawWorker();
+  const pos=step==='leave'?null:await whereAmI();
   try{
-    st=await api.clockPunch(DEMO?demoWorker:token,isIn,pos); skew=new Date(st.now)-Date.now();
-    const s=isIn?st.open:st.recent[0], at=s&&(isIn?s.started_at:s.ended_at);
-    ask=!!s&&(isIn?s.in_place:s.out_place)!=='here';
-    note=`<strong>${at?t(isIn?'Clocked in at %s.':'Clocked out at %s.',time(at)):''}</strong> `+
-      (!pos?t('Your phone did not share its location. Your foreman will see that.')
-       :s&&(isIn?s.in_place:s.out_place)==='far'?t('You are about %s from the job. Your foreman will see that.',feet(isIn?s.in_ft:s.out_ft)):'');
+    st=await api.clockPunch(DEMO?demoWorker:token,step,pos); skew=new Date(st.now)-Date.now();
+    const s=step==='out'?st.recent[0]:st.open, m=lastMove(s)||{};
+    const [at,place,ft,text]={in:[s?.started_at,s?.in_place,s?.in_ft,'Clocked in at %s.'],out:[s?.ended_at,s?.out_place,s?.out_ft,'Clocked out at %s.'],
+      leave:[m.left_at,'here',0,'You left at %s. Your time keeps counting. Tap "I arrived" at the next job.'],arrive:[m.arrived_at,m.place,m.ft,'You arrived at %s.']}[step];
+    ask=!!at&&place!=='here';
+    note=`<strong>${at?t(text,time(at)):''}</strong> `+
+      (step==='leave'?'':!pos?t('Your phone did not share its location. Your foreman will see that.')
+       :place==='far'?t('You are about %s from the job. Your foreman will see that.',feet(ft)):'');
   }catch(e){ note=`<span class="err">${t(ES[e?.message]?e.message:'Not saved. Check your signal and tap again. If it keeps failing, tell your foreman the time.')}</span>`; }
   busy=false; drawWorker();
 }
@@ -146,27 +181,32 @@ function attendanceHTML(){
     <summary><strong>${esc(w.name)}</strong><span class="tags">${late?`<span class="tag no">${t('Late: %s',late)}</span>`:''}${early?`<span class="tag wait">${t('Left early: %s',early)}</span>`:''}${missed?`<span class="tag">${t('No clock in: %s',missed)}</span>`:''}${late||early||missed?'':`<span class="tag ok">${t(days.length?'All good':'No days yet')}</span>`}</span></summary>
     ${days.map(x=>`<div class="attday"><span>${dayName(x.d+'T12:00:00')}</span><span>${x.missed?t('did not clock in'):`${time(x.first.started_at)} – ${x.last.ended_at?time(x.last.ended_at):isOpen(x.last)?t('now'):t('no clock out')}`}</span><span class="err">${[x.late&&t('%s late',mins(x.late)),x.early&&t('%s early',mins(x.early))].filter(Boolean).join(', ')}</span></div>`).join('')}</details>`).join('');
 }
-const looksGood=s=>s.hours==null&&s.ended_at&&s.in_place==='here'&&s.out_place==='here'&&(!s.out_site||s.out_site===s.site_name)&&!counted(s).early;
+const looksGood=s=>s.hours==null&&s.ended_at&&s.in_place==='here'&&s.out_place==='here'&&(s.moves||[]).every(m=>m.arrived_at&&m.place==='here')&&(!s.out_site||s.out_site===(lastMove(s)||{site:s.site_name}).site)&&!splits[s.id]&&!counted(s).early;
 function drawCrew(){
   const now=shifts.filter(isOpen), review=shifts.filter(s=>s.hours==null&&!isOpen(s)), done=shifts.filter(s=>s.hours!=null);
   const good=review.filter(looksGood).length, current=week===thisWeekEnd();
   const keep={}; ['new-worker','new-site','new-radius','f-who','f-day','f-in','f-out'].forEach(id=>{ if($(id)) keep[id]=$(id).value; });
   const counts=s=>{ if(!s.ended_at||s.hours!=null) return ''; const c=counted(s);
     return `<small>${c.worked?t('Counts %s – %s',time(c.from),time(c.to))+(c.lunch?t(', minus 30 min lunch'):''):t('Counts 0 h')}</small>${c.early?`<small class="err">${t('Came in over an hour early. If the day started earlier, change the start above.')}</small>`:''}`; };
-  const card=s=>`<div class="row shift"><div class="who"><strong>${esc(s.worker_name)}</strong><small>${dayName(s.started_at)} · ${time(s.started_at)} – ${s.ended_at?time(s.ended_at):t('no clock out')}${s.site_name?' · '+esc(s.site_name):''}</small>${counts(s)}
-      <div class="tags">${placeTag(s.in_place,s.in_ft,'In','',s.in_note)}${s.ended_at&&s.out_place?placeTag(s.out_place,s.out_ft,'Out',s.out_site!==s.site_name&&s.out_site,s.out_note):''}</div>
-      ${s.hours==null&&s.ended_at&&(counted(s).lunch||noLunch.includes(s.id))?`<button class="nolunch" aria-pressed="${noLunch.includes(s.id)}" onclick="toggleLunch('${s.id}')">${t('No lunch')}</button>`:''}</div>
-    ${s.hours!=null?`<strong>${num(s.hours)} h</strong><button class="linkbtn" onclick="review('${s.id}',true)">${t('Change')}</button>`
+  // Real times at each place: Job A 7:00 – 11:00, drive 11:00 – 11:35, Job B 11:35 – 3:30
+  const route=s=>{ let from=s.started_at, job=s.site_name||s.in_note; const out=[], leg=(n,a,b)=>out.push(`${esc(n||t('job without name'))} ${time(a)} – ${b?time(b):t('now')}`);
+    s.moves.forEach(m=>{ leg(job,from,m.left_at); leg(t('Drive'),m.left_at,m.arrived_at||s.ended_at); from=m.arrived_at; job=m.site||m.note; }); if(from) leg(job,from,s.ended_at); return out.join('<br>'); };
+  const partsHTML=s=>`<div class="parts">${partsOf(s).map((p,i)=>`<div><input class="field" list="dl-sites" maxlength="80" placeholder="${t('Job name')}" aria-label="${t('Job name')}" value="${esc(p.job)}" oninput="setPart('${s.id}',${i},'job',this.value)"><input class="field" inputmode="decimal" maxlength="5" aria-label="${t('Hours')}" value="${esc(p.hours)}" oninput="setPart('${s.id}',${i},'hours',this.value)"></div>`).join('')}<strong id="sum-${s.id}">${partSum(partsOf(s))}</strong></div>`;
+  const card=s=>`<div class="row shift"><div class="who"><strong>${esc(s.worker_name)}</strong><small>${dayName(s.started_at)} · ${time(s.started_at)} – ${s.ended_at?time(s.ended_at):t('no clock out')}${s.site_name&&!s.moves?.length?' · '+esc(s.site_name):''}</small>${(s.moves||[]).length?`<small>${route(s)}</small>`:''}${counts(s)}
+      <div class="tags">${placeTag(s.in_place,s.in_ft,'In','',s.in_note)}${s.ended_at&&s.out_place?placeTag(s.out_place,s.out_ft,'Out',s.out_site!==(lastMove(s)||{site:s.site_name}).site&&s.out_site,s.out_note):''}</div>
+      ${s.hours==null&&s.ended_at&&(counted(s).lunch||noLunch.includes(s.id))?`<button class="nolunch" aria-pressed="${noLunch.includes(s.id)}" onclick="toggleLunch('${s.id}')">${t('No lunch')}</button>`:''}${s.hours==null&&s.ended_at&&!partsOf(s)?`<button class="nolunch" onclick="splitShift('${s.id}')">${t('Two jobs')}</button>`:''}</div>
+    ${s.hours!=null?`<strong>${s.parts?s.parts.map(p=>`${esc(p.job)}: ${num(p.hours)} h`).join('<br>'):`${num(s.hours)} h`}</strong><button class="linkbtn" onclick="review('${s.id}',true)">${t('Change')}</button>`
       :!s.ended_at?`<label class="hrs">${t('Clock out')}<input class="field" type="time" id="o-${s.id}" value="${esc(drafts[s.id]||'')}" oninput="drafts['${s.id}']=this.value"></label><button class="btn" onclick="closeShift('${s.id}')">${t('Save')}</button>`
+      :partsOf(s)?`${partsHTML(s)}<button class="btn btn-main" onclick="review('${s.id}')">${t('Approve')}</button>`
       :`<label class="hrs">${t('Hours')}<input class="field" id="h-${s.id}" inputmode="decimal" maxlength="5" value="${esc(drafts[s.id]??num(counted(s).hours))}" oninput="drafts['${s.id}']=this.value"></label><button class="btn btn-main" onclick="review('${s.id}')">${t('Approve')}</button>`}</div>`;
   const hoursOf=d=>`<label>${t('Start')}<input class="field d-start" type="time" value="${planned(d,'at')}" onchange="saveStart(${d?`'${d}'`:null},'at',this.value)"></label><label>${t('Finish')}<input class="field d-finish" type="time" value="${planned(d,'finish')}" onchange="saveStart(${d?`'${d}'`:null},'finish',this.value)"></label>`;
   const byDay=list=>[...new Set(list.map(s=>dayOf(s.started_at)))].sort().map(d=>`<div class="row dayrow"><strong>${DS[dayKey(d+'T12:00:00')]} ${parseISO(d).getDate()}</strong>${hoursOf(d)}</div>${list.filter(s=>dayOf(s.started_at)===d).map(card).join('')}`).join('');
   $('clock').innerHTML=`${demoNote()}
   <div class="weekbar"><button class="btn" onclick="moveWeek(-7)" aria-label="${t('Previous week')}">‹</button><strong>${t('Week ending %s',fmtDate(week))}</strong><button class="btn" onclick="moveWeek(7)" aria-label="${t('Next week')}" ${current?'disabled':''}>›</button>
     <button class="btn push" onclick="loadCrew()">${t('Refresh')}</button></div>
-  ${current?`<section class="panel"><h2>${t('Working now')} (${now.length})</h2>${now.map(s=>`<div class="row"><div class="who"><strong>${esc(s.worker_name)}</strong><small>${t('since %s',time(s.started_at))}${s.site_name?' · '+esc(s.site_name):''}</small></div>${placeTag(s.in_place,s.in_ft,'In','',s.in_note)}<button class="btn" onclick="closeShift('${s.id}',true)">${t('Clock out')}</button></div>`).join('')||`<p>${t('Nobody is clocked in.')}</p>`}</section>`:''}
+  ${current?`<section class="panel"><h2>${t('Working now')} (${now.length})</h2>${now.map(s=>`<div class="row"><div class="who"><strong>${esc(s.worker_name)}</strong><small>${t('since %s',time(s.started_at))}${driving(s)?'':jobNow(s)?' · '+esc(jobNow(s)):''}</small></div>${driving(s)?`<span class="tag">${t('Driving to another job since %s',time(lastMove(s).left_at))}</span>`:lastMove(s)?placeTag(lastMove(s).place,lastMove(s).ft,'Arrived','',lastMove(s).note):placeTag(s.in_place,s.in_ft,'In','',s.in_note)}<button class="btn" onclick="closeShift('${s.id}',true)">${t('Clock out')}</button></div>`).join('')||`<p>${t('Nobody is clocked in.')}</p>`}</section>`:''}
   <section class="panel"><h2>${t('To review')} (${review.length})</h2>
-    <p>${t('30 minutes of lunch are already taken off when someone works more than 5 hours. Take off any other time they did not work, then approve. Location is only checked at clock in and clock out.')}</p>
+    <p>${t('30 minutes of lunch are already taken off when someone works more than 5 hours. Take off any other time they did not work, then approve. Location is only checked when they tap.')}</p>
     ${good>1?`<div class="row"><button class="btn" onclick="approveGood()">${t('Approve the %s that were at the job',good)}</button></div>`:''}
     ${byDay(review)}</section>
   <section class="panel"><h2>${t('Approved')} (${done.length})</h2>${byDay(done)}
@@ -185,16 +225,22 @@ function drawCrew(){
     ${sites.map(s=>`<div class="row"><div class="who"><strong>${esc(s.name)}</strong><small>${t('%s ft around',s.radius_ft)}</small></div><button class="linkbtn err" onclick="act('dropSite','${s.id}','Remove this job place?')">${t('Remove')}</button></div>`).join('')}
     <form class="row" onsubmit="addSite(event)"><input class="field who" id="new-site" maxlength="80" required placeholder="${t('Job name')}" aria-label="${t('Job name')}">
       <select class="field" id="new-radius" aria-label="${t('Distance')}">${[200,300,500,1000,2000].map(r=>`<option value="${r}"${r===300?' selected':''}>${r} ft</option>`).join('')}</select><button class="btn" id="btn-site">${t('Save this place')}</button></form></section>
+  <datalist id="dl-sites">${sites.map(s=>`<option value="${esc(s.name)}">`).join('')}</datalist>
   ${DEMO?'':`<div class="row"><a class="linkbtn" href="./">${t('Open the timesheet')}</a><button class="linkbtn push" onclick="leave()">${t('Sign out')}</button></div>`}`;
   for(const id in keep) $(id).value=keep[id];
 }
 async function leave(){ await cloud.signOut(); location.reload(); }
-function moveWeek(n){ week=addDays(week,n); drafts={}; loadCrew(); }
+function moveWeek(n){ week=addDays(week,n); drafts={}; splits={}; loadCrew(); }
 function parseShift(v){ const s=String(v).trim().replace(',','.'); return /^(\d+\.?\d*|\.\d+)$/.test(s)&&+s<=24?Math.round(s*100)/100:null; }
 async function review(id,undo){
-  const s=shifts.find(x=>x.id===id), h=undo?null:parseShift($('h-'+id).value);
-  if(!undo&&h===null){ toast(t('Write the hours, from 0 to 24')); $('h-'+id).focus(); return; }
-  try{ if(undo) drafts[id]=num(s.hours); await api.review(id,h,s.ended_at); if(!undo) delete drafts[id]; }catch(e){ say(e); }
+  const s=shifts.find(x=>x.id===id), v=undo?{h:null}:readShift(s);
+  if(!v) return;
+  try{
+    await api.review(id,v.h,s.ended_at,v.parts);
+    if(!undo){ delete drafts[id]; delete splits[id]; }
+    else if(s.parts) splits[id]=s.parts.map(p=>({job:p.job,hours:num(p.hours)}));
+    else drafts[id]=num(s.hours);
+  }catch(e){ say(e); }
   await loadCrew();
 }
 async function saveStart(day,key,value){
@@ -220,10 +266,9 @@ async function addForgot(e){
   await loadCrew();
 }
 async function approveGood(){
-  const list=shifts.filter(looksGood).map(s=>({s,h:parseShift($('h-'+s.id).value)}));
-  if(list.some(x=>x.h===null)){ toast(t('Write the hours, from 0 to 24')); return; }
+  const list=[]; for(const s of shifts.filter(looksGood)){ const v=readShift(s); if(!v) return; list.push({s,...v}); }
   if(!confirm(t('Approve these hours?')+'\n'+list.map(({s,h})=>`${s.worker_name}, ${dayName(s.started_at)}: ${h} h`).join('\n'))) return;
-  const r=await Promise.allSettled(list.map(({s,h})=>api.review(s.id,h,s.ended_at)));
+  const r=await Promise.allSettled(list.map(({s,h,parts})=>api.review(s.id,h,s.ended_at,parts)));
   r.forEach((x,i)=>{ if(x.status==='fulfilled') delete drafts[list[i].s.id]; });
   const bad=r.find(x=>x.status==='rejected'); if(bad) say(bad.reason);
   await loadCrew();
@@ -267,8 +312,11 @@ function mergeClock(saved,list,weekEnd){
   const byWorker=new Map(), replaced=[];
   list.forEach(s=>{
     const k=nameKey(s.worker_name), w=byWorker.get(k)||{name:s.worker_name,days:{}}; byWorker.set(k,w);
-    const day=w.days[dayKey(s.started_at)]??={}, job=s.site_name||d.job.site||'';
-    day[job]=Math.round(((day[job]||0)+Number(s.hours))*100)/100;
+    const day=w.days[dayKey(s.started_at)]??={};
+    (s.parts||[{job:s.site_name||d.job.site||'',hours:s.hours}]).forEach(p=>{
+      const job=Object.keys(day).find(n=>nameKey(n)===nameKey(p.job))??p.job; // the same job written differently
+      day[job]=Math.round(((day[job]||0)+Number(p.hours))*100)/100;
+    });
   });
   byWorker.forEach((c,k)=>{
     let w=d.workers.find(x=>nameKey(x.name)===k);
@@ -314,12 +362,12 @@ function swapDemo(){ view=view==='crew'?'worker':'crew'; note=''; st=null; start
 function demoApi(){
   const at=(ago,h,m)=>{ const d=new Date(); d.setDate(d.getDate()-ago); d.setHours(h,m,0,0); return d.toISOString(); };
   let n=0; const id=()=>'x'+(++n), ago=h=>new Date(Date.now()-h*36e5).toISOString();
-  const people=[{id:'w1',name:'Ana Lopez'},{id:'w2',name:'Ben Ortiz'},{id:'w3',name:'Carl Reed'}], places=[{id:'s1',name:'Sample Job',radius_ft:300}];
+  const people=[{id:'w1',name:'Ana Lopez'},{id:'w2',name:'Ben Ortiz'},{id:'w3',name:'Carl Reed'}], places=[{id:'s1',name:'Sample Job',radius_ft:300},{id:'s2',name:'Second Job',radius_ft:300}];
   const S=(w,a,b,x={})=>({id:id(),worker_id:w.id,worker_name:w.name,site_name:'Sample Job',started_at:a,ended_at:b,in_place:'here',in_ft:40,out_place:b?'here':null,out_ft:b?60:null,hours:null,...x});
   const [a,b,c]=people;
   // Finished shifts go on this work week's earlier days, or earlier today on a Thursday
   const back=Math.min(1,(new Date().getDay()+3)%7);
-  const list=back?[S(a,at(1,7,0),at(1,15,30)),S(b,at(1,7,5),at(1,15,30)),S(c,at(1,7,2),at(1,17,40),{out_place:'far',out_ft:9800,out_note:'Home Depot'})]
+  const list=back?[S(a,at(1,7,0),at(1,15,30)),S(b,at(1,7,5),at(1,15,30),{out_site:'Second Job',moves:[{left_at:at(1,11,0),arrived_at:at(1,11,35),site:'Second Job',place:'here',ft:50}]}),S(c,at(1,7,2),at(1,17,40),{out_place:'far',out_ft:9800,out_note:'Home Depot'})]
                  :[S(a,at(0,0,5),at(0,0,20)),S(b,at(0,0,5),at(0,0,20)),S(c,at(0,0,5),at(0,0,25),{out_place:'far',out_ft:1850})];
   list.push(S(b,ago(.4),null),S(c,ago(.3),null,{in_place:'none',in_ft:null,site_name:null}));
   const begin=[{day:null,at:'07:00',finish:'15:30'}];
@@ -335,16 +383,19 @@ function demoApi(){
     open:list.find(s=>s.worker_id===w&&isOpen(s))||null,recent:list.filter(s=>s.worker_id===w).sort((x,y)=>x.started_at<y.started_at?1:-1)});
   return {
     clockStatus:async w=>structuredClone(status(w)),
-    clockPunch:async(w,isIn,p)=>{
+    clockPunch:async(w,step,p)=>{
       // The sample job has no real place, so only places saved in the demo are measured
       const real=places.filter(s=>s.lat!=null), near=p&&real.map(s=>({s,d:dist(p,s)})).sort((x,y)=>x.d-x.s.radius_ft-y.d+y.s.radius_ft)[0];
       const place=!p?'none':!near?'nosite':near.d<=near.s.radius_ft&&p.acc<=1000?'here':near.d-p.acc<=near.s.radius_ft?'unsure':'far';
       const ft=near?Math.round(near.d):null, name=place==='here'||place==='unsure'?near.s.name:null, now=new Date().toISOString(), o=status(w).open;
-      if(isIn&&!o) list.push(S(people.find(x=>x.id===w),now,null,{in_place:place,in_ft:ft,site_name:name}));
-      if(!isIn&&o) Object.assign(o,{ended_at:now,out_place:place,out_ft:ft,out_site:name});
+      const m=lastMove(o);
+      if(step==='leave'&&o&&!driving(o)) (o.moves??=[]).push({left_at:now});
+      if(step==='arrive'&&driving(o)) Object.assign(m,{arrived_at:now,site:name,place,ft});
+      if(step==='in'&&!o) list.push(S(people.find(x=>x.id===w),now,null,{in_place:place,in_ft:ft,site_name:name}));
+      if(step==='out'&&o) Object.assign(o,{ended_at:now,out_place:place,out_ft:ft,out_site:name});
       return structuredClone(status(w));
     },
-    clockNote:async(w,where)=>{ const s=status(w).recent[0]; s[s.ended_at?'out_note':'in_note']=where; return structuredClone(status(w)); },
+    clockNote:async(w,where)=>{ const s=status(w).recent[0]; if(!s.ended_at&&lastMove(s)) lastMove(s).note=where; else s[s.ended_at?'out_note':'in_note']=where; return structuredClone(status(w)); },
     crew:async()=>people.slice(), sites:async()=>places.slice(),
     shifts:async(from,to)=>structuredClone(list.filter(s=>s.started_at>=from&&s.started_at<to).sort((x,y)=>x.started_at<y.started_at?-1:1)),
     addWorker:async name=>{ people.push({id:id(),name}); }, newLink:async()=>{},
@@ -360,7 +411,7 @@ function demoApi(){
       list.push(S(people.find(p=>p.id===w),a,b,{in_place:'foreman',in_ft:null,out_place:b?'foreman':null,out_ft:null,site_name:null}));
     },
     endShift:async(i,b)=>{ const s=list.find(x=>x.id===i); if(b<=s.started_at||new Date(b)>Date.now()+3e5) throw new Error('Check the times'); Object.assign(s,{ended_at:b,out_place:'foreman',out_ft:null}); },
-    review:async(i,h)=>{ list.find(s=>s.id===i).hours=h; }
+    review:async(i,h,seen,parts)=>{ Object.assign(list.find(s=>s.id===i),{hours:h,parts:h===null?null:parts||null}); }
   };
 }
 

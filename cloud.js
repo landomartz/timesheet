@@ -25,7 +25,7 @@ const cloud = (()=>{
     team:async()=>ok(await db.from('members').select('user_id,name,role').order('name')),
     // Crew clock. Workers use only the first two, with the token of their link.
     clockStatus:token=>rpc('clock_status',{p_token:token}),
-    clockPunch:(token,isIn,p)=>rpc('clock_punch',{p_token:token,p_in:isIn,p_lat:p?.lat??null,p_lng:p?.lng??null,p_acc_ft:p?.acc??null}),
+    clockPunch:(token,step,p)=>rpc('clock_punch',{p_token:token,p_step:step,p_lat:p?.lat??null,p_lng:p?.lng??null,p_acc_ft:p?.acc??null}),
     clockNote:(token,note)=>rpc('clock_note',{p_token:token,p_note:note}),
     crew:async()=>ok(await db.from('workers').select('id,name,token,created_at').eq('active',true).order('name')),
     sites:async()=>ok(await db.from('sites').select('id,name,radius_ft').eq('active',true).order('name')),
@@ -39,7 +39,7 @@ const cloud = (()=>{
     setStart:(day,at,finish)=>rpc('set_start',{p_day:day,p_at:at||null,p_finish:finish||null}),
     addShift:(worker,start,end)=>rpc('add_shift',{p_worker:worker,p_start:start,p_end:end}),
     endShift:(id,end)=>rpc('end_shift',{p_id:id,p_end:end}),
-    review:(id,hours,seen)=>rpc('review_shift',{p_id:id,p_hours:hours,p_seen:seen}),
+    review:(id,hours,seen,parts)=>rpc('review_shift',{p_id:id,p_hours:hours,p_seen:seen,p_parts:parts||null}),
     codes:async()=>ok(await db.from('invite_codes').select('role,code'))
   };
 })();

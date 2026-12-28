@@ -154,6 +154,8 @@ create table public.shifts (
   out_site    text,         -- the place where they clocked out, when it is a saved one
   in_note     text,         -- where the worker says they were, away from the job
   out_note    text,
+  moves       jsonb not null default '[]',  -- changes of job in the day: left_at, arrived_at, site, place, ft, note
+  parts       jsonb,        -- approved hours of each job, when there was more than one
   hours       numeric(5,2) check (hours between 0 and 24),  -- set when the foreman approves
   approved_by text,
   approved_at timestamptz
@@ -199,24 +201,19 @@ begin
   return jsonb_build_object(
     'name', w.name, 'now', now(),
     'company', (select name from public.companies where id = w.company_id),
-    'open', (select to_jsonb(s) from (select started_at, site_name, in_place, in_ft from public.shifts
+    'open', (select to_jsonb(s) from (select started_at, site_name, in_place, in_ft, moves from public.shifts
        where worker_id = w.id and ended_at is null and hours is null and started_at > now() - interval '16 hours'
        order by started_at desc limit 1) s),
-    'recent', coalesce((select jsonb_agg(to_jsonb(s)) from (select started_at, ended_at, site_name, hours, in_place, out_place, in_ft, out_ft from public.shifts
+    'recent', coalesce((select jsonb_agg(to_jsonb(s)) from (select started_at, ended_at, site_name, hours, in_place, out_place, in_ft, out_ft, moves from public.shifts
        where worker_id = w.id and started_at > now() - interval '8 days' order by started_at desc limit 20) s), '[]'));
 end $$;
 
-create function public.clock_punch(p_token text, p_in boolean, p_lat float8 default null, p_lng float8 default null, p_acc_ft float8 default null)
-returns jsonb language plpgsql security definer set search_path = '' as $$
-declare w public.workers := public.clock_worker(p_token); o public.shifts; s record; site text; place text := 'none'; ft int;
+-- Compares a tap with the foreman's saved places
+create function public.clock_place(w public.workers, p_lat float8, p_lng float8, p_acc_ft float8, out site text, out place text, out ft int)
+language plpgsql stable security definer set search_path = '' as $$
+declare s record;
 begin
-  if not (select active from public.companies where id = w.company_id) then
-    raise exception 'The company account is paused. Tell your foreman your hours.'; end if;
-  select * into o from public.shifts where worker_id = w.id and ended_at is null and hours is null
-    and started_at > now() - interval '16 hours' order by started_at desc limit 1;
-  -- a repeated tap changes nothing
-  if (p_in and o.id is not null) or (not p_in and o.id is null) then return public.clock_status(p_token); end if;
-
+  place := 'none';
   if p_lat between -90 and 90 and p_lng between -180 and 180 then
     select x.name, x.radius_ft, x.d into s from (
       select name, radius_ft, 2 * 20902231 * asin(least(1, sqrt(
@@ -231,12 +228,36 @@ begin
       if place <> 'far' then site := s.name; end if;
     end if;
   end if;
-  if p_in then
+end $$;
+
+-- p_step: 'in', 'out', 'leave' (driving to another job, the time keeps
+-- counting) or 'arrive'
+create function public.clock_punch(p_token text, p_step text, p_lat float8 default null, p_lng float8 default null, p_acc_ft float8 default null)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare w public.workers := public.clock_worker(p_token); o public.shifts; p record; driving boolean;
+begin
+  if not (select active from public.companies where id = w.company_id) then
+    raise exception 'The company account is paused. Tell your foreman your hours.'; end if;
+  select * into o from public.shifts where worker_id = w.id and ended_at is null and hours is null
+    and started_at > now() - interval '16 hours' order by started_at desc limit 1;
+  -- a repeated tap changes nothing
+  driving := coalesce(jsonb_array_length(o.moves) > 0 and not (o.moves -> -1) ? 'arrived_at', false);
+  if p_step not in ('in','out','leave','arrive') then raise exception 'Something went wrong'; end if;
+  if (p_step = 'in') = (o.id is not null) or (p_step = 'leave' and driving) or (p_step = 'arrive' and not driving) then
+    return public.clock_status(p_token); end if;
+
+  select * into p from public.clock_place(w, p_lat, p_lng, p_acc_ft);
+  if p_step = 'in' then
     insert into public.shifts (company_id, foreman_id, worker_id, worker_name, site_name, in_place, in_ft)
-    values (w.company_id, w.foreman_id, w.id, w.name, site, place, ft);
+    values (w.company_id, w.foreman_id, w.id, w.name, p.site, p.place, p.ft);
+  elsif p_step = 'out' then
+    update public.shifts set ended_at = now(), out_place = p.place, out_ft = p.ft, out_site = p.site,
+      site_name = case when moves = '[]' then coalesce(site_name, p.site) else site_name end where id = o.id;
+  elsif p_step = 'leave' then
+    if jsonb_array_length(o.moves) >= 8 then raise exception 'Too many job changes today. Tell your foreman.'; end if;
+    update public.shifts set moves = moves || jsonb_build_object('left_at', now()) where id = o.id;
   else
-    update public.shifts set ended_at = now(), out_place = place, out_ft = ft,
-      out_site = site, site_name = coalesce(site_name, site) where id = o.id;
+    update public.shifts set moves = jsonb_set(moves, '{-1}', (moves -> -1) || jsonb_build_object('arrived_at', now(), 'site', p.site, 'place', p.place, 'ft', p.ft)) where id = o.id;
   end if;
   return public.clock_status(p_token);
 end $$;
@@ -247,8 +268,10 @@ language plpgsql security definer set search_path = '' as $$
 declare w public.workers := public.clock_worker(p_token); s public.shifts; n text := nullif(left(trim(p_note), 60), '');
 begin
   select * into s from public.shifts where worker_id = w.id and hours is null order by coalesce(ended_at, started_at) desc limit 1;
-  if s.id is null or coalesce(s.ended_at, s.started_at) < now() - interval '2 hours' then raise exception 'These hours changed. Check them again.'; end if;
-  if s.ended_at is null then update public.shifts set in_note = n where id = s.id;
+  if s.id is null or coalesce(s.ended_at, (s.moves -> -1 ->> 'arrived_at')::timestamptz, s.started_at) < now() - interval '2 hours' then raise exception 'These hours changed. Check them again.'; end if;
+  if s.ended_at is null and jsonb_array_length(s.moves) > 0 then
+    update public.shifts set moves = jsonb_set(moves, '{-1,note}', coalesce(to_jsonb(n), 'null')) where id = s.id;
+  elsif s.ended_at is null then update public.shifts set in_note = n where id = s.id;
   else update public.shifts set out_note = n where id = s.id; end if;
   return public.clock_status(p_token);
 end $$;
@@ -301,10 +324,15 @@ begin
   update public.shifts set ended_at = p_end, out_place = 'foreman' where id = p_id;
 end $$;
 -- p_hours null undoes the approval. p_seen is the clock out the foreman was looking at.
-create function public.review_shift(p_id uuid, p_hours numeric, p_seen timestamptz) returns void
+-- p_parts splits the hours: [{"job": "A", "hours": 5}, ...]
+create function public.review_shift(p_id uuid, p_hours numeric, p_seen timestamptz, p_parts jsonb default null) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
-  update public.shifts set hours = p_hours, approved_at = case when p_hours is not null then now() end,
+  if p_parts is not null and (jsonb_typeof(p_parts) <> 'array' or length(p_parts::text) > 5000
+      or exists (select 1 from jsonb_to_recordset(p_parts) as x(job text, hours numeric) where hours is null or hours < 0 or length(coalesce(job,'')) > 80)
+      or abs((select coalesce(sum(hours), 0) from jsonb_to_recordset(p_parts) as x(job text, hours numeric)) - p_hours) > 0.01) then
+    raise exception 'Something went wrong'; end if;
+  update public.shifts set hours = p_hours, parts = case when p_hours is not null then p_parts end, approved_at = case when p_hours is not null then now() end,
     approved_by = case when p_hours is not null then (select name from public.members where user_id = auth.uid()) end
   where id = p_id and foreman_id = auth.uid() and company_id = public.need_company() and ended_at is not distinct from p_seen;
   if not found then raise exception 'These hours changed. Check them again.'; end if;
@@ -312,14 +340,14 @@ end $$;
 
 revoke all on public.sites, public.workers, public.shifts, public.starts from anon, authenticated;
 grant select on public.sites, public.workers, public.shifts, public.starts to authenticated;
-revoke execute on function public.clock_worker(text), public.need_company(), public.clock_status(text), public.clock_punch(text,boolean,float8,float8,float8), public.clock_note(text,text),
+revoke execute on function public.clock_worker(text), public.clock_place(public.workers,float8,float8,float8), public.need_company(), public.clock_status(text), public.clock_punch(text,text,float8,float8,float8), public.clock_note(text,text),
   public.add_worker(text), public.new_link(uuid), public.drop_worker(uuid), public.add_site(text,float8,float8,int), public.drop_site(uuid),
   public.set_start(date,time,time), public.add_shift(uuid,timestamptz,timestamptz), public.end_shift(uuid,timestamptz),
-  public.review_shift(uuid,numeric,timestamptz) from public, anon, authenticated;
-grant execute on function public.clock_status(text), public.clock_punch(text,boolean,float8,float8,float8), public.clock_note(text,text) to anon, authenticated;
+  public.review_shift(uuid,numeric,timestamptz,jsonb) from public, anon, authenticated;
+grant execute on function public.clock_status(text), public.clock_punch(text,text,float8,float8,float8), public.clock_note(text,text) to anon, authenticated;
 grant execute on function public.add_worker(text), public.new_link(uuid), public.drop_worker(uuid), public.add_site(text,float8,float8,int),
   public.set_start(date,time,time), public.add_shift(uuid,timestamptz,timestamptz), public.end_shift(uuid,timestamptz),
-  public.drop_site(uuid), public.review_shift(uuid,numeric,timestamptz) to authenticated;
+  public.drop_site(uuid), public.review_shift(uuid,numeric,timestamptz,jsonb) to authenticated;
 
 -- Your first company. Change the name; the result shows the two codes to share.
 with c as (insert into public.companies (name) values ('My Company') returning id)
