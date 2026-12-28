@@ -159,3 +159,24 @@ function toast(text){
   $('toast').textContent=text; $('toast').classList.add('on');
   clearTimeout(toastTimer); toastTimer=setTimeout(()=>$('toast').classList.remove('on'),3500);
 }
+
+// ═══════════════════════════════════════════════
+//  SELF UPDATE
+//  Phones keep a copy of the page for about 10 minutes. When the app is opened
+//  or comes back to the front, get the page fresh and reload if it is newer.
+//  Hours are saved as they are typed, so a reload loses nothing.
+// ═══════════════════════════════════════════════
+async function checkUpdate(){
+  try{
+    const r=await fetch(location.href.split('#')[0],{cache:'reload'}); // also replaces the phone's copy
+    if(!r.ok) return;
+    const now=document.querySelector('meta[name=app-version]').content;
+    const next=(await r.text()).match(/name="app-version" content="(\d+)"/)?.[1];
+    if(!next || +next<=+now || sessionStorage.getItem('csp_update')===next) return;
+    if(document.querySelector('.overlay.on') || document.activeElement?.matches('input,select,textarea')) return; // busy: next time
+    sessionStorage.setItem('csp_update',next); // try each version once, never loop
+    location.reload();
+  }catch(e){} // no signal: keep working with this version
+}
+checkUpdate();
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden) checkUpdate(); });
