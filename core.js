@@ -77,7 +77,11 @@ function buildPDF(job,workers){
     const c=calcWorker(w);
 
     // Header
-    text(fit((job.company||'Timesheet').toUpperCase(),330,18,true),L,54,18,true);
+    const title=(job.company||'Timesheet').toUpperCase();
+    let size=18; // long company names get smaller before they get cut
+    doc.setFont('helvetica','bold');
+    while(size>11 && doc.setFontSize(size).getTextWidth(title)>370) size-=.5;
+    text(fit(title,370,size,true),L,54,size,true);
     text(fit(w.name,330,13,true),L,72,13,true);
     text(fit([w.role,w.rate?'$'+parseFloat(w.rate).toFixed(2)+'/hr':''].filter(Boolean).join(' - '),330,9),L,85,9,false,'left','#444');
     const meta=[];

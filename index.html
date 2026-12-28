@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" href="icons/crewsheet-192.png">
 <link rel="apple-touch-icon" href="icons/crewsheet-180.png">
 <meta name="apple-mobile-web-app-title" content="CrewSheet">
-<link rel="stylesheet" href="app.css?v=6">
+<link rel="stylesheet" href="app.css?v=7">
 </head>
 <body>
 
@@ -27,7 +27,7 @@
 
 <main>
   <section id="job-info">
-    <div><label for="fi-company">Company</label><input class="field" id="fi-company" placeholder="Company name" oninput="saveJob()"></div>
+    <div id="company-box"><label for="fi-company">Company</label><textarea class="field" id="fi-company" rows="1" placeholder="Company name" oninput="saveJob()"></textarea></div>
     <div><label for="fi-job">Job / Project</label><input class="field" id="fi-job" placeholder="Job site" oninput="saveJob()"></div>
     <div><label for="fi-foreman">Foreman</label><input class="field" id="fi-foreman" placeholder="Name" oninput="saveJob()"></div>
     <div><label for="fi-weekend">Week ending</label><input class="field" id="fi-weekend" type="date" oninput="saveJob();renderHolidays()"></div>
@@ -100,16 +100,18 @@
   </div>
 </div>
 
-<script src="lang.js?v=6"></script>
+<script src="lang.js?v=7"></script>
 <script src="jspdf.umd.min.js"></script>
 <script src="supabase.umd.js"></script>
 <script src="config.js"></script>
-<script src="core.js?v=6"></script>
-<script src="cloud.js?v=6"></script>
+<script src="core.js?v=7"></script>
+<script src="cloud.js?v=7"></script>
 <script>
 // ═══════════════════════════════════════════════
 //  CONSTANTS + STATE
 // ═══════════════════════════════════════════════
+// Filled in for everyone; can still be changed on each phone
+const DEFAULT_COMPANY = '4F STRUCTURAL CONCRETE AND MASONRY';
 const COST_CODES = ['1-Foundations','2-Slab on Grade','3-Slab off Grade','4-Masonry'];
 const ICON_EDIT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>';
 const ICON_X    = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
@@ -160,8 +162,14 @@ function hydrate(){
   // The AI agent is gone; don't leave its API key on the device
   localStorage.removeItem('csp_apikey');
 }
+// Long company names wrap onto more lines instead of being cut off
+function fitCompany(){
+  const f=$('fi-company');
+  f.style.height='auto'; f.style.height=f.scrollHeight+2+'px';
+}
 function saveJob(){
-  job.company = $('fi-company').value;
+  job.company = $('fi-company').value.replace(/\s*\n\s*/g,' ').toUpperCase();
+  fitCompany();
   job.site    = $('fi-job').value;
   job.foreman = $('fi-foreman').value;
   job.weekend = $('fi-weekend').value;
@@ -611,7 +619,10 @@ function confirmAdd(){
 // ═══════════════════════════════════════════════
 hydrate();
 if(!job.weekend) job.weekend=thisWeekEnd();
-$('fi-company').value=job.company||'';
+job.company=(job.company||'').trim().toUpperCase()||DEFAULT_COMPANY;
+$('fi-company').value=job.company;
+fitCompany();
+window.addEventListener('resize',fitCompany);
 $('fi-job').value=job.site||'';
 $('fi-foreman').value=job.foreman||'';
 $('fi-weekend').value=job.weekend||'';
