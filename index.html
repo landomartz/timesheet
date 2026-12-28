@@ -9,115 +9,7 @@
 <link rel="icon" type="image/png" href="icons/crewsheet-192.png">
 <link rel="apple-touch-icon" href="icons/crewsheet-180.png">
 <meta name="apple-mobile-web-app-title" content="CrewSheet">
-<style>
-:root{
-  --bg:#eef1f5;--card:#fff;--soft:#f6f8fa;--line:#d5dbe3;--line2:#b9c2ce;
-  --ink:#14213d;--muted:#5b6678;--sun:#fca311;
-  --reg:#15803d;--ot:#b45309;--red:#b91c1c;--focus:#2563eb;
-}
-*{box-sizing:border-box;margin:0;padding:0}
-html{-webkit-text-size-adjust:100%}
-body{font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--ink);min-height:100vh;font-variant-numeric:tabular-nums}
-button,input,select{font:inherit;color:inherit}
-button{cursor:pointer;touch-action:manipulation}
-:focus-visible{outline:3px solid var(--focus);outline-offset:1px}
-
-/* HEADER */
-#header{background:var(--ink);color:#fff;position:sticky;top:0;z-index:50;padding:env(safe-area-inset-top) 0 0}
-.head-in{max-width:1080px;margin:0 auto;padding:12px 16px;display:flex;align-items:center;gap:16px}
-#logo{font-size:1.2rem;font-weight:800;letter-spacing:-.2px;white-space:nowrap}
-#logo b{color:var(--sun)}
-#totals{margin-left:auto;font-size:.85rem;color:#cbd5e1;white-space:nowrap}
-#totals strong{color:#fff;font-size:1rem}
-.actions{display:flex;gap:8px}
-.btn{border:1px solid var(--line2);background:#fff;color:var(--ink);border-radius:8px;padding:9px 14px;font-size:.88rem;font-weight:650;min-height:42px;white-space:nowrap}
-.btn:hover{background:var(--soft)}
-.btn-main{background:var(--sun);border-color:var(--sun);color:var(--ink)}
-.btn-main:hover{background:#ffb535}
-.btn-red{color:var(--red)}
-
-/* PAGE */
-main{max-width:1080px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:14px}
-#job-info,.wcard{background:var(--card);border:1px solid var(--line);border-radius:12px}
-#job-info{display:grid;grid-template-columns:1.3fr 1.3fr 1fr 1fr;gap:12px;padding:14px 16px}
-label{font-size:.78rem;font-weight:600;color:var(--muted);display:block;margin-bottom:4px}
-.field{width:100%;min-width:0;height:42px;border:1px solid var(--line2);border-radius:8px;background:#fff;padding:0 10px;font-size:1rem;-webkit-appearance:none;appearance:none}
-#sheet{display:flex;flex-direction:column;gap:14px}
-
-/* WORKER CARD */
-.wcard{overflow:hidden}
-.whead{display:flex;align-items:center;gap:8px;padding:12px 10px 12px 16px;border-bottom:1px solid var(--line)}
-.winfo{flex:1;min-width:0}
-.wname{font-weight:750;font-size:1.08rem;overflow-wrap:anywhere}
-.wrole{font-size:.82rem;color:var(--muted)}
-.wstats{display:flex;gap:16px;margin-right:6px}
-.wstats div{text-align:center}
-.wstats b{display:block;font-size:1.15rem;line-height:1.15}
-.wstats span{font-size:.7rem;color:var(--muted)}
-.reg{color:var(--reg)}.ot{color:var(--ot)}
-.icon{border:0;background:none;width:42px;height:42px;border-radius:8px;color:var(--muted);display:grid;place-items:center;flex-shrink:0}
-.icon:hover{background:var(--bg);color:var(--ink)}
-.icon svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-
-/* JOB */
-.job{padding:12px 16px;border-bottom:1px solid var(--line)}
-.jobtop{display:grid;grid-template-columns:1fr 190px 42px;gap:8px;margin-bottom:10px}
-.jobtop .field{font-weight:600}
-select.field{font-weight:500!important;padding-right:26px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%235b6678' stroke-width='2'%3E%3Cpath d='M1 1l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 10px center}
-.days{display:grid;grid-template-columns:repeat(7,1fr);gap:8px}
-.day{text-align:center;min-width:0}
-.day label{margin-bottom:4px;color:var(--ink)}
-.hinput{width:100%;height:48px;text-align:center;border:1px solid var(--line2);border-radius:8px;background:var(--soft);font-size:1.15rem;font-weight:700;padding:0;scroll-margin:90px}
-.hinput:focus{background:#fff;border-color:var(--focus);outline:2px solid var(--focus);outline-offset:0}
-.split{min-height:2.5em;padding-top:4px;font-size:.78rem;font-weight:650;line-height:1.25}
-.split span{display:block}
-.jobsum{font-size:.85rem;color:var(--muted)}
-.addjob{border:0;background:none;color:var(--ink);font-weight:650;font-size:.9rem;padding:12px 16px;min-height:44px;width:100%;text-align:left}
-.addjob:hover{background:var(--soft)}
-#empty{text-align:center;padding:56px 20px;border:2px dashed var(--line2);border-radius:12px;color:var(--muted)}
-#empty h2{color:var(--ink);font-size:1.15rem;margin-bottom:6px}
-#empty .btn{margin-top:16px}
-#more{display:flex;flex-wrap:wrap;gap:8px;padding:4px 0 24px}
-
-/* MODALS + TOAST */
-.overlay{display:none;position:fixed;inset:0;background:rgba(20,33,61,.6);z-index:200;align-items:flex-start;justify-content:center;padding:8vh 16px 16px;overflow-y:auto}
-.overlay.on{display:flex}
-.mbox{background:#fff;border-radius:14px;padding:22px;width:100%;max-width:400px}
-.mbox h2{font-size:1.15rem;margin-bottom:16px}
-.mbox .field{margin-bottom:14px}
-.mbox p{font-size:.88rem;line-height:1.45;color:var(--muted);margin-bottom:16px}
-.mbtns{display:flex;gap:8px;justify-content:flex-end}
-#toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:8px;padding:11px 16px;font-size:.9rem;z-index:300;width:max-content;max-width:calc(100vw - 32px);visibility:hidden;opacity:0;transition:opacity .15s}
-#toast.on{visibility:visible;opacity:1}
-#print-sheet{display:none}
-
-/* PHONE */
-@media(max-width:768px){
-  .head-in{padding:10px 14px}
-  .actions{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:8px 12px calc(8px + env(safe-area-inset-bottom));z-index:60}
-  .actions .btn{flex:1;padding:9px 6px;min-height:48px}
-  main{padding:12px 10px calc(90px + env(safe-area-inset-bottom))}
-  #job-info{grid-template-columns:1fr 1fr;padding:12px;gap:10px}
-  .whead{padding:8px 4px 10px 12px;gap:0;flex-wrap:wrap}
-  .winfo{flex-basis:calc(100% - 90px)}
-  .wstats{order:1;width:100%;gap:18px;margin:6px 0 0}
-  .wstats div{display:flex;align-items:baseline;gap:4px}
-  .job{padding:12px}
-  .jobtop{grid-template-columns:1fr 1fr}
-  .jobtop.can-del{grid-template-columns:1fr 1fr 42px}
-  .days{gap:4px}
-  .hinput{font-size:1rem}
-  .addjob{padding:12px}
-}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
-
-/* PRINT */
-@media print{
-  body{background:#fff}
-  #header,main,.overlay,#toast{display:none!important}
-  #print-sheet{display:block!important}
-}
-</style>
+<link rel="stylesheet" href="app.css?v=5">
 </head>
 <body>
 
@@ -138,9 +30,16 @@ select.field{font-weight:500!important;padding-right:26px;background:#fff url("d
     <div><label for="fi-company">Company</label><input class="field" id="fi-company" placeholder="Company name" oninput="saveJob()"></div>
     <div><label for="fi-job">Job / Project</label><input class="field" id="fi-job" placeholder="Job site" oninput="saveJob()"></div>
     <div><label for="fi-foreman">Foreman</label><input class="field" id="fi-foreman" placeholder="Name" oninput="saveJob()"></div>
-    <div><label for="fi-weekend">Week ending</label><input class="field" id="fi-weekend" type="date" oninput="saveJob()"></div>
+    <div><label for="fi-weekend">Week ending</label><input class="field" id="fi-weekend" type="date" oninput="saveJob();renderHolidays()"></div>
+    <div id="holidays"><label>Paid holiday this week</label><div class="chips" id="hol-chips"></div>
+      <p class="hint">Tap the day. Every worker gets 8 paid hours that don't count toward overtime.</p></div>
   </section>
   <section id="sheet"></section>
+  <section id="submit-panel" class="panel" hidden>
+    <h2>Send to the office</h2>
+    <p id="submit-note"></p>
+    <div class="row"><button class="btn btn-main" id="btn-submit" onclick="submitWeek()">Submit week</button><button class="linkbtn push" id="btn-out" onclick="signOutApp()" hidden>Sign out</button></div>
+  </section>
   <section id="more">
     <button class="btn" onclick="doPrint()">Print</button>
     <button class="btn" id="btn-save" onclick="downloadPDF()">Download PDF</button>
@@ -202,13 +101,14 @@ select.field{font-weight:500!important;padding-right:26px;background:#fff url("d
 </div>
 
 <script src="jspdf.umd.min.js"></script>
+<script src="supabase.umd.js"></script>
+<script src="config.js"></script>
+<script src="core.js?v=5"></script>
+<script src="cloud.js?v=5"></script>
 <script>
 // ═══════════════════════════════════════════════
 //  CONSTANTS + STATE
 // ═══════════════════════════════════════════════
-const $ = id => document.getElementById(id);
-const DAYS = ['thu','fri','sat','sun','mon','tue','wed'];
-const DS   = {thu:'Thu',fri:'Fri',sat:'Sat',sun:'Sun',mon:'Mon',tue:'Tue',wed:'Wed'};
 const COST_CODES = ['1-Foundations','2-Slab on Grade','3-Slab off Grade','4-Masonry'];
 const ICON_EDIT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>';
 const ICON_X    = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
@@ -254,6 +154,8 @@ function hydrate(){
     if(!w.jobs){ w.jobs=[{name:'',costCode:'',hours:w.hours||{}}]; delete w.hours; }
     w.jobs.forEach(j=>{ j.hours=j.hours||{}; j.costCode=j.costCode||''; });
   });
+  // Turn the day buttons on for holidays typed in by hand in older versions
+  job.holidays = job.holidays || DAYS.filter(d=>workers.some(w=>w.jobs.some(j=>isHoliday(j)&&hrs(j,d))));
   // The AI agent is gone; don't leave its API key on the device
   localStorage.removeItem('csp_apikey');
 }
@@ -266,79 +168,39 @@ function saveJob(){
 }
 
 // ═══════════════════════════════════════════════
-//  OT CALCULATION (multi-job)
-//  1. Total weekly hours = sum of ALL jobs, ALL days
-//  2. If total ≤ 40 → everything REG, zero OT
-//  3. If total > 40:
-//     - Saturday (any job): ALL hours = OT
-//     - Other days per job: REG = min(hours, 8), OT = hours − 8
-// ═══════════════════════════════════════════════
-function calcWorker(w){
-  const jobs = w.jobs||[];
-  const totalHrs = DAYS.reduce((ws,d)=>ws+jobs.reduce((js,j)=>js+parseFloat(j.hours?.[d]||0),0),0);
-
-  // ── If total ≤ 40: everything is regular, zero OT ──
-  if(totalHrs <= 40){
-    const jobCalcs = jobs.map(j=>{
-      const reg={}, ot={};
-      DAYS.forEach(d=>{ reg[d]=parseFloat(j.hours?.[d]||0); ot[d]=0; });
-      const jHrs=DAYS.reduce((a,d)=>a+parseFloat(j.hours?.[d]||0),0);
-      return {reg,ot,totalHrs:jHrs,totalReg:jHrs,totalOT:0};
-    });
-    return {jobCalcs,totalHrs,totalReg:totalHrs,totalOT:0};
-  }
-
-  // ── Total > 40: apply OT rules ──
-  // Rule: fill REG bucket of 40h — Saturday is filled LAST.
-  //   1. Fill Thu, Fri, Sun, Mon, Tue, Wed first (in that order)
-  //   2. Then fill Saturday with whatever REG remains in the bucket
-  //   This means: if non-Saturday days already used up 40 REG, Saturday = all OT.
-  //   If non-Saturday days used only 36 REG, Saturday gets up to 4 REG then OT.
-  const regArr = jobs.map(()=>({}));
-  const otArr  = jobs.map(()=>({}));
-  let weekRegLeft = 40;
-
-  // Non-Saturday days first, then Saturday last
-  const fillOrder = ['thu','fri','sun','mon','tue','wed','sat'];
-  fillOrder.forEach(d=>{
-    jobs.forEach((j,ji)=>{
-      const h=parseFloat(j.hours?.[d]||0);
-      const r=Math.min(h, weekRegLeft);
-      regArr[ji][d]=r; otArr[ji][d]=h-r;
-      weekRegLeft-=r;
-    });
-  });
-
-  const jobCalcs = jobs.map((j,ji)=>{
-    const jHrs=DAYS.reduce((a,d)=>a+parseFloat(j.hours?.[d]||0),0);
-    return {
-      reg:regArr[ji], ot:otArr[ji], totalHrs:jHrs,
-      totalReg:DAYS.reduce((a,d)=>a+regArr[ji][d],0),
-      totalOT: DAYS.reduce((a,d)=>a+otArr[ji][d],0)
-    };
-  });
-
-  return {
-    jobCalcs, totalHrs,
-    totalReg: jobCalcs.reduce((a,c)=>a+c.totalReg,0),
-    totalOT:  jobCalcs.reduce((a,c)=>a+c.totalOT,0)
-  };
-}
-
-// ═══════════════════════════════════════════════
 //  FORMAT
 // ═══════════════════════════════════════════════
-function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
-function num(v){ return String(Math.round(v*100)/100); }
-function n2(v){ return v===0?'—':num(v); }
 // Accepts "9.5", "9,5" and ".5". Returns '' when there is no valid number.
 function parseHours(s){
   const h=parseFloat(String(s).replace(',','.'));
   return (isNaN(h)||h<0) ? '' : Math.min(h,24);
 }
-function weekEndFmt(){
-  if(!job.weekend) return '';
-  return new Date(job.weekend+'T12:00:00').toLocaleDateString('en-US',{month:'2-digit',day:'2-digit',year:'numeric'});
+// ═══════════════════════════════════════════════
+//  HOLIDAYS
+//  Stored as a job named "Holiday" on each worker, so hours can be changed
+//  or removed for anyone who doesn't get it.
+// ═══════════════════════════════════════════════
+function renderHolidays(){
+  $('hol-chips').innerHTML = DAYS.map((d,i)=>{
+    const date=job.weekend?parseISO(addDays(job.weekend,i-6)).getDate():'';
+    return `<button class="chip" aria-pressed="${job.holidays.includes(d)}" onclick="toggleHoliday('${d}')">${DS[d]}<small>${date}</small></button>`;
+  }).join('');
+}
+function giveHoliday(w,d){
+  let j=w.jobs.find(isHoliday);
+  if(!j){ j={name:HOLIDAY,costCode:'',hours:{}}; w.jobs.push(j); }
+  if(!hrs(j,d)) j.hours[d]=8;
+}
+function toggleHoliday(d){
+  const on=!job.holidays.includes(d);
+  job.holidays = on ? [...job.holidays,d] : job.holidays.filter(x=>x!==d);
+  workers.forEach(w=>{
+    if(on){ giveHoliday(w,d); return; }
+    w.jobs.filter(isHoliday).forEach(j=>delete j.hours[d]);
+    const keep=w.jobs.filter(j=>!isHoliday(j)||DAYS.some(x=>hrs(j,x)));
+    w.jobs = keep.length ? keep : [{name:'',costCode:'',hours:{}}];
+  });
+  persist(); renderHolidays(); render();
 }
 
 // ═══════════════════════════════════════════════
@@ -401,15 +263,19 @@ function updateCalc(wi){
   $(`t-${wi}`).innerHTML =
     `<div><b>${n2(c.totalHrs)}</b><span>Hours</span></div>
      <div class="reg"><b>${n2(c.totalReg)}</b><span>Reg</span></div>
+     ${c.totalHol?`<div class="hol"><b>${n2(c.totalHol)}</b><span>Holiday</span></div>`:''}
      <div class="ot"><b>${n2(c.totalOT)}</b><span>OT</span></div>
-     ${w.rate?`<div class="gross"><b>$${(c.totalHrs*parseFloat(w.rate)).toFixed(0)}</b><span>Gross</span></div>`:''}`;
+     ${w.rate?`<div class="gross"><b>$${grossPay(c,w.rate).toFixed(0)}</b><span>Gross</span></div>`:''}`;
   c.jobCalcs.forEach((jc,ji)=>{
     DAYS.forEach(d=>{
       $(`s-${wi}-${ji}-${d}`).innerHTML =
         (jc.reg[d]>0?`<span class="reg">${num(jc.reg[d])}</span>`:'')+
+        (jc.hol[d]>0?`<span class="hol">${num(jc.hol[d])} HOL</span>`:'')+
         (jc.ot[d]>0?`<span class="ot">${num(jc.ot[d])} OT</span>`:'');
     });
-    $(`j-${wi}-${ji}`).innerHTML = jc.totalHrs>0
+    $(`j-${wi}-${ji}`).innerHTML = jc.isHol
+      ? '<span class="hol">Paid holiday: does not count toward overtime</span>'
+      : jc.totalHrs>0
       ? `Job total ${num(jc.totalHrs)} h: <span class="reg">${num(jc.totalReg)} regular</span>, <span class="ot">${num(jc.totalOT)} overtime</span>` : '';
   });
 }
@@ -432,31 +298,35 @@ function setH(wi,ji,day,inp){
 function tidyH(wi,ji,day,inp){
   if(inp.isConnected) inp.value=workers[wi]?.jobs[ji]?.hours[day]||'';
 }
-function setJobName(wi,ji,name){ workers[wi].jobs[ji].name=name; persist(); }
+function setJobName(wi,ji,name){ workers[wi].jobs[ji].name=name; persist(); updateCalc(wi); }
 function setCostCode(wi,ji,val){ workers[wi].jobs[ji].costCode=val; persist(); }
 function addJobEntry(wi){ workers[wi].jobs.push({name:'',costCode:'',hours:{}}); persist(); render(); }
 function removeJobEntry(wi,ji){
   if(workers[wi].jobs.length<=1) return;
   workers[wi].jobs.splice(ji,1); persist(); render();
 }
-function delWorker(i){ workers.splice(i,1); persist(); render(); }
+function delWorker(i){
+  if(calcWorker(workers[i]).totalHrs>0 && !confirm(`Remove ${workers[i].name} and their hours?`)) return;
+  workers.splice(i,1); persist(); render(); }
 function clearHours(){
   if(!workers.length) return;
   if(!confirm('Clear all jobs and hours? Your workers stay on the list.')) return;
   workers.forEach(w=>{ w.jobs=[{name:'',costCode:'',hours:{}}]; });
-  persist(); render(); toast('Hours cleared');
+  job.holidays=[];
+  persist(); renderHolidays(); render(); toast('Hours cleared');
 }
 function clearAll(){
   if(!workers.length) return;
   if(!confirm('Remove ALL workers and hours? This cannot be undone.')) return;
-  workers=[]; persist(); render(); toast('Timesheet cleared');
+  workers=[]; job.holidays=[];
+  persist(); renderHolidays(); render(); toast('Timesheet cleared');
 }
 
 // ═══════════════════════════════════════════════
 //  PRINT — builds layout matching the paper sheet
 // ═══════════════════════════════════════════════
 function buildPrintHTML(){
-  const we = weekEndFmt();
+  const we = fmtDate(job.weekend);
   const MIN_ROWS = 10;
 
   const PRINT_STYLES = `
@@ -503,25 +373,25 @@ function buildPrintHTML(){
   let pagesHTML = `<style media="print">${PRINT_STYLES}</style>`;
 
   workers.forEach(w=>{
-    const {jobCalcs,totalHrs,totalReg,totalOT}=calcWorker(w);
+    const {jobCalcs,totalHrs,totalReg,totalOT,totalHol}=calcWorker(w);
     const jobs=w.jobs||[];
 
     // Build job rows (REG + OT per job)
     let rowsHTML='';
     jobs.forEach((j,ji)=>{
       const c=jobCalcs[ji]||{reg:{},ot:{},totalReg:0,totalOT:0};
-      const rc=DAYS.map(d=>`<td>${c.reg[d]>0?n2(c.reg[d]):''}</td>`).join('');
+      const rc=DAYS.map(d=>`<td>${c.reg[d]+c.hol[d]>0?n2(c.reg[d]+c.hol[d]):''}</td>`).join('');
       const oc=DAYS.map(d=>`<td>${c.ot[d]>0?n2(c.ot[d]):''}</td>`).join('');
       const jobLabel=esc(j.name||`Job ${ji+1}`);
       const ccLabel=j.costCode?`<div style="font-size:6.5pt;color:#555;font-weight:400;margin-top:2px">${esc(j.costCode)}</div>`:'';
       rowsHTML+=`
         <tr class="wr">
           <td class="cj" rowspan="2">${jobLabel}${ccLabel}</td>
-          <td class="ct">REG</td>${rc}
-          <td><strong>${c.totalReg>0?n2(c.totalReg):''}</strong></td>
+          <td class="ct">${c.isHol?'HOL':'REG'}</td>${rc}
+          <td><strong>${c.totalReg+c.totalHol>0?n2(c.totalReg+c.totalHol):''}</strong></td>
         </tr>
         <tr class="wo">
-          <td class="ct">OT</td>${oc}
+          <td class="ct">${c.isHol?'':'OT'}</td>${oc}
           <td><strong>${c.totalOT>0?n2(c.totalOT):''}</strong></td>
         </tr>`;
     });
@@ -570,6 +440,7 @@ function buildPrintHTML(){
           <table><tr>
             <td><span class="tv">${n2(totalHrs)}</span><span class="tl">Total</span></td>
             <td><span class="tv" style="color:#15803d">${n2(totalReg)}</span><span class="tl">Regular</span></td>
+            ${totalHol?`<td><span class="tv" style="color:#1d4ed8">${n2(totalHol)}</span><span class="tl">Holiday</span></td>`:''}
             <td><span class="tv" style="color:#b45309">${n2(totalOT)}</span><span class="tl">Overtime</span></td>
           </tr></table>
         </div>
@@ -599,91 +470,7 @@ function doPrint(){
 // ═══════════════════════════════════════════════
 //  PDF — same layout as the paper sheet, one page per worker
 // ═══════════════════════════════════════════════
-function buildPDF(){
-  const doc=new jspdf.jsPDF({unit:'pt',format:'letter'});
-  const L=36, R=576, W=R-L, JOBW=112, TYPEW=32, COLW=(W-JOBW-TYPEW)/8;
-  const text=(s,x,y,size,bold,align,color)=>{
-    doc.setFont('helvetica',bold?'bold':'normal').setFontSize(size).setTextColor(color||'#000');
-    doc.text(String(s),x,y,{align:align||'left'});
-  };
-  const fit=(s,w,size,bold)=>{ // shorten to one line
-    doc.setFont('helvetica',bold?'bold':'normal').setFontSize(size);
-    s=String(s||'');
-    if(doc.getTextWidth(s)<=w) return s;
-    while(s && doc.getTextWidth(s+'...')>w) s=s.slice(0,-1);
-    return s+'...';
-  };
-  const line=(x1,y1,x2,y2,w,color)=>{ doc.setLineWidth(w).setDrawColor(color||'#000').line(x1,y1,x2,y2); };
-
-  workers.forEach((w,i)=>{
-    if(i) doc.addPage();
-    const c=calcWorker(w);
-
-    // Header
-    text(fit((job.company||'Timesheet').toUpperCase(),330,18,true),L,54,18,true);
-    text(fit(w.name,330,13,true),L,72,13,true);
-    text(fit([w.role,w.rate?'$'+parseFloat(w.rate).toFixed(2)+'/hr':''].filter(Boolean).join(' - '),330,9),L,85,9,false,'left','#444');
-    const meta=[];
-    if(job.site) meta.push([fit(job.site,190,9,true),true]);
-    if(job.foreman) meta.push([fit('Foreman: '+job.foreman,190,9),false]);
-    if(job.weekend) meta.push(['WEEK ENDING: '+weekEndFmt(),true]);
-    meta.forEach(([s,b],k)=>text(s,R,85-(meta.length-1-k)*13,9,b,'right'));
-    line(L,92,R,92,2.5);
-
-    // Table
-    const slots=Math.max(5,w.jobs.length), top=104, headH=20;
-    const rowH=Math.min(22,490/(slots*2));
-    const fs=Math.min(10,rowH*.6), colX=k=>L+JOBW+TYPEW+COLW*k;
-    const bottom=top+headH+rowH*slots*2;
-    doc.setFillColor('#000').rect(L,top,W,headH,'F');
-    text('JOB',L+5,top+13,8,true,'left','#fff');
-    ['THUR','FRI','SAT','SUN','MON','TUE','WED','TOTAL'].forEach((h,k)=>text(h,colX(k)+COLW/2,top+13,8,true,'center','#fff'));
-    doc.setFillColor('#efefef').rect(L+JOBW,top+headH,TYPEW,bottom-top-headH,'F');
-    for(let s=0;s<slots;s++){
-      const y=top+headH+s*rowH*2, j=w.jobs[s], jc=c.jobCalcs[s];
-      const base=r=>y+rowH*r+rowH/2+fs*.35;
-      if(j){
-        text(fit(j.name||`Job ${s+1}`,JOBW-9,fs,true),L+5,base(0),fs,true);
-        if(j.costCode) text(fit(j.costCode,JOBW-9,fs*.8),L+5,base(1),fs*.8,false,'left','#444');
-      }
-      [['REG','reg','totalReg'],['OT','ot','totalOT']].forEach(([label,key,tot],r)=>{
-        text(label,L+JOBW+TYPEW/2,base(r),fs*.8,true,'center');
-        if(!jc) return;
-        DAYS.forEach((d,k)=>{ if(jc[key][d]>0) text(num(jc[key][d]),colX(k)+COLW/2,base(r),fs,false,'center'); });
-        if(jc[tot]>0) text(num(jc[tot]),colX(7)+COLW/2,base(r),fs,true,'center');
-      });
-      line(L+JOBW,y+rowH,R,y+rowH,.5,'#aaa');
-      line(L,y+rowH*2,R,y+rowH*2,1.5);
-    }
-    for(let k=1;k<8;k++) line(colX(k),top+headH,colX(k),bottom,.5,'#aaa');
-    line(colX(0),top+headH,colX(0),bottom,.5,'#999');
-    line(L+JOBW,top,L+JOBW,bottom,1.5);
-    doc.setLineWidth(1.5).setDrawColor('#000').rect(L,top,W,bottom-top);
-
-    // Weekly totals
-    const ty=bottom+26;
-    text('WEEKLY TOTALS',L,ty+14,10,true);
-    [[c.totalHrs,'TOTAL','#000'],[c.totalReg,'REGULAR','#15803d'],[c.totalOT,'OVERTIME','#b45309']].forEach(([v,label,color],k)=>{
-      const x=R-190+k*76;
-      text(num(v),x,ty+10,18,true,'center',color);
-      text(label,x,ty+22,7,true,'center','#555');
-    });
-
-    // Signatures
-    const sy=ty+68, sw=(W-60)/3;
-    ['WORKER SIGNATURE','FOREMAN / SUPERVISOR','DATE'].forEach((s,k)=>{
-      const x=L+k*(sw+30);
-      line(x,sy,x+sw,sy,1); text(s,x,sy+10,7,false,'left','#555');
-    });
-  });
-  return doc;
-}
-
-function pdfName(){
-  const n=['Timesheet',job.company,job.site,job.weekend].filter(Boolean).join(' - ');
-  return n.replace(/[^\p{L}\p{N} \-_]/gu,'').trim()+'.pdf';
-}
-function pdfFile(){ return new File([buildPDF().output('blob')],pdfName(),{type:'application/pdf'}); }
+function pdfFile(){ return new File([buildPDF(job,workers).output('blob')],pdfName(job),{type:'application/pdf'}); }
 
 // Phones and tablets whose browser can hand a PDF to Mail, Messages, etc.
 function canSharePDF(){
@@ -692,12 +479,6 @@ function canSharePDF(){
       navigator.canShare({files:[new File(['x'],'x.pdf',{type:'application/pdf'})]});
   }catch(e){ return false; }
 }
-function savePDF(file){
-  const url=URL.createObjectURL(file), a=document.createElement('a');
-  a.href=url; a.download=file.name;
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(()=>URL.revokeObjectURL(url),60000);
-}
 function pdfReady(){
   if(!workers.length){ toast('Add a worker first'); return false; }
   if(!window.jspdf){ toast('PDF tool did not load. Check your connection and reload the page.'); return false; }
@@ -705,14 +486,14 @@ function pdfReady(){
 }
 function downloadPDF(){
   if(!pdfReady()) return;
-  savePDF(pdfFile()); toast('PDF downloaded');
+  saveFile(pdfFile()); toast('PDF downloaded');
 }
 async function sharePDF(title){
   const file=pdfFile();
   try{ await navigator.share({files:[file],title}); }
   catch(e){
     if(e.name==='AbortError'||e.name==='InvalidStateError') return; // closed, or already open
-    savePDF(file); toast('Could not open sharing, so the PDF was downloaded');
+    saveFile(file); toast('Could not open sharing, so the PDF was downloaded');
   }
 }
 function sendPDF(){
@@ -726,7 +507,7 @@ function sendPDF(){
 //  computers download the PDF and open a draft to attach it to.
 // ═══════════════════════════════════════════════
 function emailSubject(){
-  return `Timesheet - ${job.company||'Crew'}${job.weekend?' - Week ending '+weekEndFmt():''}`;
+  return `Timesheet - ${job.company||'Crew'}${job.weekend?' - Week ending '+fmtDate(job.weekend):''}`;
 }
 function openEmail(){
   if(!pdfReady()) return;
@@ -747,12 +528,39 @@ function sendEmail(){
     sharePDF(subj);
     return;
   }
-  savePDF(pdfFile());
+  saveFile(pdfFile());
   const body='The crew timesheet is attached as a PDF.'+(job.foreman?`\n\n${job.foreman}`:'');
   // Some mail apps reject an encoded "@"
   const addr=encodeURIComponent(to).replace(/%40/g,'@').replace(/%2C/g,',');
   setTimeout(()=>{ location.href=`mailto:${addr}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(body)}`; },400);
 }
+
+// ═══════════════════════════════════════════════
+//  SUBMIT TO OFFICE (hidden until config.js is filled in)
+// ═══════════════════════════════════════════════
+function submitNote(m,sent){
+  $('submit-note').textContent = sent || (m?.role ? `Signed in as ${m.name}, ${m.company}.` : 'Sign in once, then send your hours with one tap.');
+  $('btn-out').hidden=!m;
+}
+async function submitWeek(){
+  if(!workers.length){ toast('Add a worker first'); return; }
+  if(!job.weekend||parseISO(job.weekend).getDay()!==3){ toast('Week ending must be a Wednesday'); $('fi-weekend').focus(); return; }
+  const b=$('btn-submit'); b.disabled=true;
+  try{
+    const m=await requireMember();
+    if(!m){ return; }
+    submitNote(m);
+    if(!confirm(`Send ${workers.length} worker${workers.length===1?'':'s'} for the week ending ${fmtDate(job.weekend)}?`)) return;
+    // Pay rates stay on this phone; the office doesn't need them for hours
+    const list=workers.map(({name,role,jobs})=>({name,role,jobs}));
+    await cloud.submit(job.weekend,{job:{company:job.company,site:job.site,foreman:job.foreman||m.name},workers:list});
+    submitNote(m,`Sent the week ending ${fmtDate(job.weekend)}. If you change something, send it again.`);
+    toast('Sent to the office');
+  }catch(e){ toast(e.message||'Could not send. Your hours are still saved here.'); }
+  finally{ b.disabled=false; }
+}
+async function signOutApp(){ await cloud.signOut(); submitNote(null); }
+if(cloud.enabled){ $('submit-panel').hidden=false; submitNote(null); cloud.me().then(m=>submitNote(m)).catch(()=>{}); }
 
 // ═══════════════════════════════════════════════
 //  ADD / EDIT WORKER
@@ -784,6 +592,7 @@ function confirmAdd(){
   const name=$('m-name').value.trim();
   if(!name){ $('m-name').focus(); return; }
   workers.push({name,role:$('m-role').value.trim(),rate:parseRate($('m-rate').value),jobs:[{name:'',costCode:'',hours:{}}]});
+  job.holidays.forEach(d=>giveHoliday(workers.at(-1),d));
   persist(); persistMemory(); closeAdd(); render();
   $('sheet').lastElementChild.scrollIntoView({block:'center'});
   toast(`Added ${name}`);
@@ -796,29 +605,17 @@ function confirmAdd(){
   });
 });
 
-let toastTimer;
-function toast(text){
-  $('toast').textContent=text; $('toast').classList.add('on');
-  clearTimeout(toastTimer); toastTimer=setTimeout(()=>$('toast').classList.remove('on'),3500);
-}
-
 // ═══════════════════════════════════════════════
 //  INIT
 // ═══════════════════════════════════════════════
-function defaultWeekEnd(){
-  if(job.weekend) return;
-  const d=new Date();
-  d.setDate(d.getDate()+(3-d.getDay()+7)%7); // this or next Wednesday, local time
-  job.weekend=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
-  persist();
-}
 hydrate();
-defaultWeekEnd();
+if(!job.weekend) job.weekend=thisWeekEnd();
 $('fi-company').value=job.company||'';
 $('fi-job').value=job.site||'';
 $('fi-foreman').value=job.foreman||'';
 $('fi-weekend').value=job.weekend||'';
 if(!canSharePDF()){ $('btn-pdf').textContent='Download PDF'; $('btn-save').hidden=true; }
+renderHolidays();
 render();
 updateDataLists();
 </script>
