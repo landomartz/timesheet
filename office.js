@@ -1,4 +1,5 @@
 // Office page: one week, all foremen together.
+const LIVE=cloud.enabled&&OFFICE_ON;
 let week=thisWeekEnd(), sheets=[], team=[], codes=[], me=null;
 
 // Put each worker's hours from every foreman together BEFORE calculating
@@ -43,7 +44,7 @@ function draw(){
   const missing=team.filter(m=>m.role==='foreman'&&!sheets.some(s=>s.foreman_id===m.user_id));
   $('totals').innerHTML=me?esc(me.company):'';
   $('office').innerHTML=`
-    ${cloud.enabled?'':'<div id="demo-note">'+t('Demo. These people and hours are made up. Nothing here is saved.')+'</div>'}
+    ${LIVE?'':'<div id="demo-note">'+t('Demo. These people and hours are made up. Nothing here is saved.')+'</div>'}
     <div class="weekbar">
       <button class="btn" onclick="go(-7)" aria-label="${t('Previous week')}">‹</button>
       <strong>${t('Week ending %s',fmtDate(week))}</strong>
@@ -75,7 +76,7 @@ function draw(){
       ${codes.map(c=>`<div class="row"><div class="who">${t(c.role==='office'?'Office code':'Foreman code')}</div><b>${esc(c.code)}</b></div>`).join('')}
       ${team.map((m,i)=>`<div class="row"><div class="who"><b>${esc(m.name)}</b><small>${t(m.role==='office'?'Office':'Foreman')}</small></div>${m.user_id===me?.user_id?'':`<button class="btn btn-red" onclick="removePerson(${i})">${t('Remove')}</button>`}</div>`).join('')}
     </section>
-    ${cloud.enabled?`<button class="linkbtn" onclick="signOut()">${t('Sign out')}</button>`:''}`;
+    ${LIVE?`<button class="linkbtn" onclick="signOut()">${t('Sign out')}</button>`:''}`;
 }
 
 // ═══════════════════════════════════════════════
@@ -85,21 +86,21 @@ async function run(fn){ try{ await fn(); }catch(e){ toast(t(e.message||'Somethin
 let loadId=0;
 async function load(){
   const id=++loadId, w=week;
-  const r=cloud.enabled ? await Promise.all([cloud.week(w),cloud.team(),cloud.codes()]) : demo(w);
+  const r=LIVE ? await Promise.all([cloud.week(w),cloud.team(),cloud.codes()]) : demo(w);
   if(id!==loadId) return; // a newer week was chosen meanwhile
   [sheets,team,codes]=r; draw();
 }
 function go(n){ week=addDays(week,n); run(load); }
 function approve(i,yes){ run(async()=>{
   const s=sheets[i];
-  if(cloud.enabled){ await cloud.approve(s,yes); await load(); }
+  if(LIVE){ await cloud.approve(s,yes); await load(); }
   else{ s.status=yes?'approved':'submitted'; draw(); }
   toast(yes?`${t('Approved')}: ${s.foreman_name}`:t('%s can send changes again',s.foreman_name));
 }); }
 function removePerson(i){ run(async()=>{
   const m=team[i];
   if(!confirm(t('Remove %s? Their past timesheets stay. Both company codes will change.',m.name))) return;
-  if(cloud.enabled){ await cloud.removeMember(m.user_id); await load(); } else { team.splice(i,1); draw(); }
+  if(LIVE){ await cloud.removeMember(m.user_id); await load(); } else { team.splice(i,1); draw(); }
 }); }
 function sheetPDF(i){
   const s=sheets[i], job={...s.data.job,weekend:s.week_ending};
@@ -132,7 +133,7 @@ function jobsCSV(){
 }
 
 // ═══════════════════════════════════════════════
-//  DEMO (only while config.js is empty)
+//  DEMO (until OFFICE_ON is true in config.js)
 // ═══════════════════════════════════════════════
 function demo(w){
   const day=(...h)=>Object.fromEntries(DAYS.map((d,i)=>[d,h[i]||'']));
@@ -148,7 +149,7 @@ function demo(w){
 }
 
 async function start(){
-  if(cloud.enabled){
+  if(LIVE){
     me=await requireMember();
     if(!me){ $('office').innerHTML=`<section class="panel"><h2>${t('Office')}</h2><p>${t('Sign in to see the timesheets.')}</p><div class="row"><button class="btn btn-main" onclick="run(start)">${t('Sign in')}</button></div></section>`; return; }
     if(me.role!=='office'){ $('office').innerHTML=`<section class="panel"><h2>${t('This page is for the office')}</h2><p>${t('Your account is for a foreman. Send your hours from the CrewSheet app.')}</p><div class="row"><a class="btn" href="./">${t('Open CrewSheet')}</a><button class="btn" onclick="signOut()">${t('Sign out')}</button></div></section>`; return; }

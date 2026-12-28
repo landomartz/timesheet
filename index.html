@@ -4,14 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <!-- Raise this and every ?v= together on each release; open apps then update themselves -->
-<meta name="app-version" content="14">
+<meta name="app-version" content="15">
 <meta name="theme-color" content="#14213d">
 <title>CrewSheet Pro</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icons/crewsheet-192.png">
 <link rel="apple-touch-icon" href="icons/crewsheet-180.png">
 <meta name="apple-mobile-web-app-title" content="CrewSheet">
-<link rel="stylesheet" href="app.css?v=14">
+<link rel="stylesheet" href="app.css?v=15">
 </head>
 <body>
 
@@ -126,13 +126,13 @@
   </div>
 </div>
 
-<script src="lang.js?v=14"></script>
+<script src="lang.js?v=15"></script>
 <script src="jspdf.umd.min.js"></script>
 <script src="supabase.umd.js"></script>
-<script src="config.js?v=14"></script>
-<script src="core.js?v=14"></script>
-<script src="cloud.js?v=14"></script>
-<script src="receipts.js?v=14"></script>
+<script src="config.js?v=15"></script>
+<script src="core.js?v=15"></script>
+<script src="cloud.js?v=15"></script>
+<script src="receipts.js?v=15"></script>
 <script>
 // ═══════════════════════════════════════════════
 //  CONSTANTS + STATE
@@ -646,7 +646,7 @@ async function submitWeek(){
   finally{ b.disabled=false; }
 }
 async function signOutApp(){ await cloud.signOut(); submitNote(null); }
-if(cloud.enabled){ $('submit-panel').hidden=false; submitNote(null); cloud.me().then(m=>submitNote(m)).catch(()=>{}); }
+if(cloud.enabled&&OFFICE_ON){ $('submit-panel').hidden=false; submitNote(null); cloud.me().then(m=>submitNote(m)).catch(()=>{}); }
 
 // ═══════════════════════════════════════════════
 //  ADD / EDIT WORKER

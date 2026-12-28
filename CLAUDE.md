@@ -14,8 +14,8 @@ Este repositorio es público: aquí no van nombres de personas, correos, precios
 - `index.html`: app del foreman. `office.html` + `office.js`: página de la oficina.
 - `core.js`: cálculo de horas y PDF, compartido por las dos. `lang.js`: textos en español. `app.css`: diseño.
 - `receipts.js`: fotos de recibos por semana, guardadas en el teléfono (IndexedDB `crewsheet`); salen al final del PDF.
-- `clock.html` + `clock.js`: reloj de entrada y salida. Con enlace personal (`#token`) es la pantalla del trabajador; sin él, la del foreman. Sin conexión configurada es una prueba con gente inventada.
-- `cloud.js`, `config.js`: cuentas y conexiones, apagadas mientras `config.js` esté vacío.
+- `clock.html` + `clock.js`: reloj de entrada y salida. Con enlace personal (`#token`) es la pantalla del trabajador; sin él, la del foreman. `clock.html?demo` es una prueba con gente inventada.
+- `cloud.js`, `config.js`: cuentas y conexiones. El reloj está conectado a Supabase; la oficina sigue apagada (`OFFICE_ON`).
 - `setup/`: base de datos, envío por Gmail y **lista de pendientes** (`setup/README.md`).
 
 ## Reglas decididas

@@ -30,8 +30,9 @@ Para cambiar después el correo o el código: edítalos en el script y luego Dep
 
 # Otros pendientes
 
-- Reloj de la cuadrilla: hecho, falta crear el proyecto de Supabase (pasos arriba).
-- Oficina con Supabase: en espera de que se decida (mismos pasos).
+- Reloj de la cuadrilla: conectado a Supabase. Falta probarlo en un iPhone y empezar con dos o tres personas.
+- Cambios en la base de datos: `schema.sql` ya se corrió. Correrlo otra vez falla; un cambio nuevo va en un archivo aparte.
+- Oficina: en espera de que se decida. Cuando se quiera, poner `OFFICE_ON = true` en `config.js`; la base de datos ya está lista.
 - Archivo de payroll: confirmar qué programa usa la oficina y qué formato acepta.
 - Recordatorios a los foremen y cobro con Stripe: sin empezar.
 - Nombre de compañía fijo (`DEFAULT_COMPANY`): cambiarlo si la app se vende a otra compañía.

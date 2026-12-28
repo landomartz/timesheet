@@ -2,7 +2,7 @@
 // screen; without one it is the foreman's. Until config.js is filled in, both
 // run on made-up data that is forgotten when the page closes.
 const token=location.hash.slice(1);
-const DEMO=!cloud.enabled;
+const DEMO=!cloud.enabled||location.search==='?demo'; // clock.html?demo shows it to people without touching real data
 const QUARTER=15*6e4;
 const api=DEMO?demoApi():cloud;
 let view=token?'worker':'crew', demoWorker='w1';
