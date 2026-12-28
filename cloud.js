@@ -36,15 +36,15 @@ function requireMember(){
     let mode=m?'join':'in';
     const done=v=>{ box.remove(); resolve(v); };
     const draw=()=>{
-      const F=(id,label,attrs)=>`<label for="${id}">${label}</label><input class="field" id="${id}" required ${attrs}>`;
-      box.innerHTML=`<form class="mbox"><h2>${{in:'Sign in',up:'Create account',join:'Join your company'}[mode]}</h2>
+      const F=(id,label,attrs)=>`<label for="${id}">${t(label)}</label><input class="field" id="${id}" required ${attrs}>`;
+      box.innerHTML=`<form class="mbox"><h2>${t({in:'Sign in',up:'Create account',join:'Join your company'}[mode])}</h2>
         ${mode==='join'
           ? F('c-name','Your name','autocomplete="name" maxlength="80"')+F('c-code','Company code','autocomplete="off" autocapitalize="characters"')
           : F('c-email','Email','type="email" autocomplete="email"')+F('c-pass','Password',`type="password" minlength="8" autocomplete="${mode==='up'?'new-password':'current-password'}"`)}
         <p class="err" role="alert" hidden></p>
-        <div class="mbtns"><button type="button" class="btn" data-x>Cancel</button><button class="btn btn-main">${{in:'Sign in',up:'Create account',join:'Join'}[mode]}</button></div>
-        <button type="button" class="linkbtn" data-swap>${{in:'First time? Create an account',up:'I already have an account',join:'Use another account'}[mode]}</button></form>`;
-      const fail=t=>{ const p=box.querySelector('.err'); p.textContent=t; p.hidden=false; };
+        <div class="mbtns"><button type="button" class="btn" data-x>${t('Cancel')}</button><button class="btn btn-main">${t({in:'Sign in',up:'Create account',join:'Join'}[mode])}</button></div>
+        <button type="button" class="linkbtn" data-swap>${t({in:'First time? Create an account',up:'I already have an account',join:'Use another account'}[mode])}</button></form>`;
+      const fail=text=>{ const p=box.querySelector('.err'); p.textContent=t(text); p.hidden=false; };
       box.querySelector('[data-x]').onclick=()=>done(null);
       box.querySelector('[data-swap]').onclick=async()=>{ if(mode==='join') await cloud.signOut(); mode=mode==='in'?'up':'in'; draw(); };
       box.querySelector('form').onsubmit=async e=>{

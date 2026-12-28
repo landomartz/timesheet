@@ -9,14 +9,14 @@
 <link rel="icon" type="image/png" href="icons/crewsheet-192.png">
 <link rel="apple-touch-icon" href="icons/crewsheet-180.png">
 <meta name="apple-mobile-web-app-title" content="CrewSheet">
-<link rel="stylesheet" href="app.css?v=5">
+<link rel="stylesheet" href="app.css?v=6">
 </head>
 <body>
 
 <header id="header">
   <div class="head-in">
-    <div id="logo">Crew<b>Sheet</b> Pro</div>
-    <div id="totals"></div>
+    <div class="brand"><div id="logo">Crew<b>Sheet</b> Pro</div><div id="totals"></div></div>
+    <button id="btn-lang"></button>
     <div class="actions">
       <button class="btn" onclick="openAdd()">+ Worker</button>
       <button class="btn" onclick="openEmail()">Email</button>
@@ -100,11 +100,12 @@
   </div>
 </div>
 
+<script src="lang.js?v=6"></script>
 <script src="jspdf.umd.min.js"></script>
 <script src="supabase.umd.js"></script>
 <script src="config.js"></script>
-<script src="core.js?v=5"></script>
-<script src="cloud.js?v=5"></script>
+<script src="core.js?v=6"></script>
+<script src="cloud.js?v=6"></script>
 <script>
 // ═══════════════════════════════════════════════
 //  CONSTANTS + STATE
@@ -212,8 +213,8 @@ function toggleHoliday(d){
 function render(){
   const y=window.scrollY;
   $('sheet').innerHTML = workers.length ? workers.map(cardHTML).join('') :
-    `<div id="empty"><h2>No workers yet</h2><p>Add your crew to start filling in hours.</p>
-     <button class="btn btn-main" onclick="openAdd()">+ Add worker</button></div>`;
+    `<div id="empty"><h2>${t('No workers yet')}</h2><p>${t('Add your crew to start filling in hours.')}</p>
+     <button class="btn btn-main" onclick="openAdd()">${t('+ Add worker')}</button></div>`;
   workers.forEach((_,wi)=>updateCalc(wi));
   updateTotals();
   window.scrollTo(0,y);
@@ -224,13 +225,13 @@ function cardHTML(w,wi){
   const jobs=w.jobs.map((j,ji)=>`
     <div class="job">
       <div class="jobtop${canDel?' can-del':''}">
-        <input class="field" placeholder="Job name" aria-label="Job name" list="dl-jobs" value="${esc(j.name)}"
+        <input class="field" placeholder="${t('Job name')}" aria-label="${t('Job name')}" list="dl-jobs" value="${esc(j.name)}"
           oninput="setJobName(${wi},${ji},this.value)" onblur="persistMemory()">
-        <select class="field" aria-label="Cost code" onchange="setCostCode(${wi},${ji},this.value)">
-          <option value="">Cost code</option>
-          ${COST_CODES.map(c=>`<option value="${c}"${j.costCode===c?' selected':''}>${c.replace('-',' - ')}</option>`).join('')}
+        <select class="field" aria-label="${t('Cost code')}" onchange="setCostCode(${wi},${ji},this.value)">
+          <option value="">${t('Cost code')}</option>
+          ${COST_CODES.map(c=>`<option value="${c}"${j.costCode===c?' selected':''}>${LANG==='es'?t(c):c.replace('-',' - ')}</option>`).join('')}
         </select>
-        ${canDel?`<button class="icon" onclick="removeJobEntry(${wi},${ji})" aria-label="Remove job">${ICON_X}</button>`:''}
+        ${canDel?`<button class="icon" onclick="removeJobEntry(${wi},${ji})" aria-label="${t('Remove job')}">${ICON_X}</button>`:''}
       </div>
       <div class="days">
         ${DAYS.map(d=>`<div class="day">
@@ -246,14 +247,14 @@ function cardHTML(w,wi){
     <div class="whead">
       <div class="winfo">
         <div class="wname">${esc(w.name)}</div>
-        <div class="wrole">${esc(w.role||'Worker')}${w.rate?' · $'+parseFloat(w.rate).toFixed(2)+'/hr':''}</div>
+        <div class="wrole">${esc(w.role||t('Worker'))}${w.rate?' · $'+parseFloat(w.rate).toFixed(2)+'/hr':''}</div>
       </div>
       <div class="wstats" id="t-${wi}"></div>
-      <button class="icon" onclick="openEdit(${wi})" aria-label="Edit ${esc(w.name)}">${ICON_EDIT}</button>
-      <button class="icon" onclick="delWorker(${wi})" aria-label="Remove ${esc(w.name)}">${ICON_X}</button>
+      <button class="icon" onclick="openEdit(${wi})" aria-label="${t('Edit %s',esc(w.name))}">${ICON_EDIT}</button>
+      <button class="icon" onclick="delWorker(${wi})" aria-label="${t('Remove %s',esc(w.name))}">${ICON_X}</button>
     </div>
     ${jobs}
-    <button class="addjob" onclick="addJobEntry(${wi})">+ Add job</button>
+    <button class="addjob" onclick="addJobEntry(${wi})">${t('+ Add job')}</button>
   </article>`;
 }
 
@@ -261,11 +262,11 @@ function cardHTML(w,wi){
 function updateCalc(wi){
   const w=workers[wi], c=calcWorker(w);
   $(`t-${wi}`).innerHTML =
-    `<div><b>${n2(c.totalHrs)}</b><span>Hours</span></div>
-     <div class="reg"><b>${n2(c.totalReg)}</b><span>Reg</span></div>
-     ${c.totalHol?`<div class="hol"><b>${n2(c.totalHol)}</b><span>Holiday</span></div>`:''}
-     <div class="ot"><b>${n2(c.totalOT)}</b><span>OT</span></div>
-     ${w.rate?`<div class="gross"><b>$${grossPay(c,w.rate).toFixed(0)}</b><span>Gross</span></div>`:''}`;
+    `<div><b>${n2(c.totalHrs)}</b><span>${t('Hours')}</span></div>
+     <div class="reg"><b>${n2(c.totalReg)}</b><span>${t('Reg')}</span></div>
+     ${c.totalHol?`<div class="hol"><b>${n2(c.totalHol)}</b><span>${t('Holiday')}</span></div>`:''}
+     <div class="ot"><b>${n2(c.totalOT)}</b><span>${t('OT')}</span></div>
+     ${w.rate?`<div class="gross"><b>$${grossPay(c,w.rate).toFixed(0)}</b><span>${t('Gross')}</span></div>`:''}`;
   c.jobCalcs.forEach((jc,ji)=>{
     DAYS.forEach(d=>{
       $(`s-${wi}-${ji}-${d}`).innerHTML =
@@ -274,15 +275,15 @@ function updateCalc(wi){
         (jc.ot[d]>0?`<span class="ot">${num(jc.ot[d])} OT</span>`:'');
     });
     $(`j-${wi}-${ji}`).innerHTML = jc.isHol
-      ? '<span class="hol">Paid holiday: does not count toward overtime</span>'
+      ? `<span class="hol">${t('Paid holiday: does not count toward overtime')}</span>`
       : jc.totalHrs>0
-      ? `Job total ${num(jc.totalHrs)} h: <span class="reg">${num(jc.totalReg)} regular</span>, <span class="ot">${num(jc.totalOT)} overtime</span>` : '';
+      ? `${t('Job total %s h:',num(jc.totalHrs))} <span class="reg">${t('%s regular',num(jc.totalReg))}</span>, <span class="ot">${t('%s overtime',num(jc.totalOT))}</span>` : '';
   });
 }
 function updateTotals(){
   const hrs=workers.reduce((a,w)=>a+calcWorker(w).totalHrs,0);
   $('totals').innerHTML = workers.length
-    ? `<strong>${workers.length}</strong> worker${workers.length===1?'':'s'} · <strong>${num(hrs)}</strong> h` : '';
+    ? `${nWorkers(workers.length)} · <strong>${num(hrs)}</strong> h` : '';
 }
 
 // ═══════════════════════════════════════════════
@@ -306,20 +307,20 @@ function removeJobEntry(wi,ji){
   workers[wi].jobs.splice(ji,1); persist(); render();
 }
 function delWorker(i){
-  if(calcWorker(workers[i]).totalHrs>0 && !confirm(`Remove ${workers[i].name} and their hours?`)) return;
+  if(calcWorker(workers[i]).totalHrs>0 && !confirm(t('Remove %s and their hours?',workers[i].name))) return;
   workers.splice(i,1); persist(); render(); }
 function clearHours(){
   if(!workers.length) return;
-  if(!confirm('Clear all jobs and hours? Your workers stay on the list.')) return;
+  if(!confirm(t('Clear all jobs and hours? Your workers stay on the list.'))) return;
   workers.forEach(w=>{ w.jobs=[{name:'',costCode:'',hours:{}}]; });
   job.holidays=[];
-  persist(); renderHolidays(); render(); toast('Hours cleared');
+  persist(); renderHolidays(); render(); toast(t('Hours cleared'));
 }
 function clearAll(){
   if(!workers.length) return;
-  if(!confirm('Remove ALL workers and hours? This cannot be undone.')) return;
+  if(!confirm(t('Remove ALL workers and hours? This cannot be undone.'))) return;
   workers=[]; job.holidays=[];
-  persist(); renderHolidays(); render(); toast('Timesheet cleared');
+  persist(); renderHolidays(); render(); toast(t('Timesheet cleared'));
 }
 
 // ═══════════════════════════════════════════════
@@ -460,7 +461,7 @@ function buildPrintHTML(){
 // iPhone's Print button is unreliable outside Safari, so there we open the
 // share sheet with the PDF, which also contains Print.
 function doPrint(){
-  if(!workers.length){ toast('Add a worker first'); return; }
+  if(!workers.length){ toast(t('Add a worker first')); return; }
   const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent);
   if(isIOS && canSharePDF()){ sendPDF(); return; }
   $('print-sheet').innerHTML = buildPrintHTML();
@@ -480,20 +481,20 @@ function canSharePDF(){
   }catch(e){ return false; }
 }
 function pdfReady(){
-  if(!workers.length){ toast('Add a worker first'); return false; }
-  if(!window.jspdf){ toast('PDF tool did not load. Check your connection and reload the page.'); return false; }
+  if(!workers.length){ toast(t('Add a worker first')); return false; }
+  if(!window.jspdf){ toast(t('PDF tool did not load. Check your connection and reload the page.')); return false; }
   return true;
 }
 function downloadPDF(){
   if(!pdfReady()) return;
-  saveFile(pdfFile()); toast('PDF downloaded');
+  saveFile(pdfFile()); toast(t('PDF downloaded'));
 }
 async function sharePDF(title){
   const file=pdfFile();
   try{ await navigator.share({files:[file],title}); }
   catch(e){
     if(e.name==='AbortError'||e.name==='InvalidStateError') return; // closed, or already open
-    saveFile(file); toast('Could not open sharing, so the PDF was downloaded');
+    saveFile(file); toast(t('Could not open sharing, so the PDF was downloaded'));
   }
 }
 function sendPDF(){
@@ -514,8 +515,8 @@ function openEmail(){
   $('em-to').value=officeEmail;
   $('em-subj').value=emailSubject();
   $('em-note').textContent = canSharePDF()
-    ? 'Next, choose your mail app. The PDF will be attached. The office email is copied, so just paste it in "To".'
-    : 'The PDF will download and your email will open. Attach the PDF before sending.';
+    ? t('Next, choose your mail app. The PDF will be attached. The office email is copied, so just paste it in "To".')
+    : t('The PDF will download and your email will open. Attach the PDF before sending.');
   $('email-modal').classList.add('on');
 }
 function closeEmail(){ $('email-modal').classList.remove('on'); }
@@ -539,24 +540,24 @@ function sendEmail(){
 //  SUBMIT TO OFFICE (hidden until config.js is filled in)
 // ═══════════════════════════════════════════════
 function submitNote(m,sent){
-  $('submit-note').textContent = sent || (m?.role ? `Signed in as ${m.name}, ${m.company}.` : 'Sign in once, then send your hours with one tap.');
+  $('submit-note').textContent = sent || (m?.role ? t('Signed in as %s, %s.',m.name,m.company) : t('Sign in once, then send your hours with one tap.'));
   $('btn-out').hidden=!m;
 }
 async function submitWeek(){
-  if(!workers.length){ toast('Add a worker first'); return; }
-  if(!job.weekend||parseISO(job.weekend).getDay()!==3){ toast('Week ending must be a Wednesday'); $('fi-weekend').focus(); return; }
+  if(!workers.length){ toast(t('Add a worker first')); return; }
+  if(!job.weekend||parseISO(job.weekend).getDay()!==3){ toast(t('Week ending must be a Wednesday')); $('fi-weekend').focus(); return; }
   const b=$('btn-submit'); b.disabled=true;
   try{
     const m=await requireMember();
     if(!m){ return; }
     submitNote(m);
-    if(!confirm(`Send ${workers.length} worker${workers.length===1?'':'s'} for the week ending ${fmtDate(job.weekend)}?`)) return;
+    if(!confirm(t('Send %s for the week ending %s?',nWorkers(workers.length),fmtDate(job.weekend)))) return;
     // Pay rates stay on this phone; the office doesn't need them for hours
     const list=workers.map(({name,role,jobs})=>({name,role,jobs}));
     await cloud.submit(job.weekend,{job:{company:job.company,site:job.site,foreman:job.foreman||m.name},workers:list});
-    submitNote(m,`Sent the week ending ${fmtDate(job.weekend)}. If you change something, send it again.`);
-    toast('Sent to the office');
-  }catch(e){ toast(e.message||'Could not send. Your hours are still saved here.'); }
+    submitNote(m,t('Sent the week ending %s. If you change something, send it again.',fmtDate(job.weekend)));
+    toast(t('Sent to the office'));
+  }catch(e){ toast(t(e.message||'Could not send. Your hours are still saved here.')); }
   finally{ b.disabled=false; }
 }
 async function signOutApp(){ await cloud.signOut(); submitNote(null); }
@@ -595,7 +596,7 @@ function confirmAdd(){
   job.holidays.forEach(d=>giveHoliday(workers.at(-1),d));
   persist(); persistMemory(); closeAdd(); render();
   $('sheet').lastElementChild.scrollIntoView({block:'center'});
-  toast(`Added ${name}`);
+  toast(t('Added %s',name));
 }
 [['edit-modal',closeEdit,confirmEdit],['add-modal',closeAdd,confirmAdd],['email-modal',closeEmail,sendEmail]].forEach(([id,close,ok])=>{
   $(id).addEventListener('click',e=>{ if(e.target===e.currentTarget) close(); });
@@ -614,7 +615,7 @@ $('fi-company').value=job.company||'';
 $('fi-job').value=job.site||'';
 $('fi-foreman').value=job.foreman||'';
 $('fi-weekend').value=job.weekend||'';
-if(!canSharePDF()){ $('btn-pdf').textContent='Download PDF'; $('btn-save').hidden=true; }
+if(!canSharePDF()){ $('btn-pdf').textContent=t('Download PDF'); $('btn-save').hidden=true; }
 renderHolidays();
 render();
 updateDataLists();

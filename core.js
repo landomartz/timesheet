@@ -2,7 +2,9 @@
 // so both always calculate hours the same way.
 const $ = id => document.getElementById(id);
 const DAYS = ['thu','fri','sat','sun','mon','tue','wed'];
-const DS   = {thu:'Thu',fri:'Fri',sat:'Sat',sun:'Sun',mon:'Mon',tue:'Tue',wed:'Wed'};
+const DS   = LANG==='es'
+  ? {thu:'Jue',fri:'Vie',sat:'Sáb',sun:'Dom',mon:'Lun',tue:'Mar',wed:'Mié'}
+  : {thu:'Thu',fri:'Fri',sat:'Sat',sun:'Sun',mon:'Mon',tue:'Tue',wed:'Wed'};
 
 function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function num(v){ return String(Math.round(v*100)/100); }
