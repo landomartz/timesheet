@@ -56,7 +56,12 @@ function grossPay(c,rate){ return (c.totalReg+c.totalHol+c.totalOT*1.5)*(parseFl
 // ═══════════════════════════════════════════════
 //  PDF — same layout as the paper sheet, one page per worker
 // ═══════════════════════════════════════════════
-function buildPDF(job,workers){
+function parseMoney(s){ const v=parseFloat(String(s).replace(/,(?=\d{3}(\D|$))/g,'').replace(',','.')); return v>=0?Math.round(v*100)/100:''; }
+function money(v){ return '$'+(v||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function sumReceipts(list){ return list.reduce((a,r)=>a+(r.amount||0),0); }
+function receiptLine(r,i){ return [`#${i+1}`,r.store,r.amount===''?'':money(r.amount),r.job].filter(Boolean).join(' - '); }
+
+function buildPDF(job,workers,receipts=[]){
   const doc=new jspdf.jsPDF({unit:'pt',format:'letter'});
   const L=36, R=576, W=R-L, JOBW=112, TYPEW=32, COLW=(W-JOBW-TYPEW)/8;
   const text=(s,x,y,size,bold,align,color)=>{
@@ -72,8 +77,11 @@ function buildPDF(job,workers){
   };
   const line=(x1,y1,x2,y2,w,color)=>{ doc.setLineWidth(w).setDrawColor(color||'#000').line(x1,y1,x2,y2); };
 
-  workers.forEach((w,i)=>{
-    if(i) doc.addPage();
+  let first=true;
+  const page=()=>{ if(!first) doc.addPage(); first=false; };
+
+  workers.forEach(w=>{
+    page();
     const c=calcWorker(w);
 
     // Header
@@ -140,6 +148,30 @@ function buildPDF(job,workers){
       const x=L+k*(sw+30);
       line(x,sy,x+sw,sy,1); text(s,x,sy+10,7,false,'left','#555');
     });
+  });
+
+  // Receipts: a list with the total, then the photos, two per page
+  const perPage=28;
+  for(let from=0;from<receipts.length;from+=perPage){
+    page();
+    text('RECEIPTS',L,54,18,true);
+    text(fit([job.company,job.foreman&&'Foreman: '+job.foreman].filter(Boolean).join(' - '),330,9),L,72,9);
+    if(job.weekend) text('WEEK ENDING: '+fmtDate(job.weekend),R,72,9,true,'right');
+    line(L,80,R,80,2.5);
+    text('#',L+4,98,8,true); text('STORE / ITEM',L+30,98,8,true); text('JOB',L+270,98,8,true); text('AMOUNT',R-4,98,8,true,'right');
+    let y=104; line(L,y,R,y,1);
+    receipts.slice(from,from+perPage).forEach((r,k)=>{
+      text(from+k+1,L+4,y+14,10); text(fit(r.store||'-',230,10),L+30,y+14,10); text(fit(r.job||'-',180,10),L+270,y+14,10);
+      text(r.amount===''?'-':money(r.amount),R-4,y+14,10,false,'right');
+      y+=20; line(L,y,R,y,.5,'#aaa');
+    });
+    if(from+perPage>=receipts.length) text('TOTAL  '+money(sumReceipts(receipts)),R-4,y+22,13,true,'right');
+  }
+  receipts.forEach((r,i)=>{
+    if(i%2===0) page();
+    const bw=(W-18)/2, bh=670, x=L+(i%2)*(bw+18), k=Math.min(bw/r.w,bh/r.h);
+    text(fit(receiptLine(r,i),bw,9,true),x,50,9,true);
+    doc.addImage(r.img,'JPEG',x,60,r.w*k,r.h*k);
   });
   return doc;
 }

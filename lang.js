@@ -30,6 +30,15 @@ const ES = {
   'Email timesheet':'Enviar por correo','Office email':'Correo de la oficina','Subject':'Asunto','Continue':'Continuar',
   'Next, choose your mail app. The PDF will be attached. The office email is copied, so just paste it in "To".':'Ahora escoge tu app de correo. El PDF ya va adjunto. El correo de la oficina queda copiado: solo pégalo en "Para".',
   'The PDF will download and your email will open. Attach the PDF before sending.':'Se va a descargar el PDF y se abrirá tu correo. Adjunta el PDF antes de enviar.',
+  // Receipts
+  'Receipts':'Recibos','Receipt':'Recibo','+ Add receipt':'+ Agregar recibo','Receipts only':'Solo recibos',
+  'Take a photo of each receipt from this week. They go at the end of the PDF.':'Toma foto de cada recibo de esta semana. Salen al final del PDF.',
+  '1 receipt':'1 recibo','%s receipts':'%s recibos','See photo':'Ver foto','Store or what it was':'Tienda o qué fue','Amount':'Cantidad',
+  'Delete receipt':'Borrar recibo','Delete this receipt?':'¿Borrar este recibo?','Receipt added':'Recibo agregado',
+  'That photo could not be read':'No se pudo leer esa foto','Choose the week ending first':'Primero escoge cuándo termina la semana',
+  'The phone could not save the photo. Free up space and try again.':'El teléfono no pudo guardar la foto. Libera espacio e intenta otra vez.',
+  'The phone could not save this change':'El teléfono no pudo guardar este cambio',
+  'Saved from other weeks: %s. Change the week ending to see them.':'Guardados de otras semanas: %s. Cambia la fecha en que termina la semana para verlos.',
   // Send to office by email
   'Send to office':'A la oficina','Send':'Enviar','Sending...':'Enviando...','Keep the app open for a moment.':'Deja la app abierta un momento.',
   '%s, week ending %s. The office will get the PDF by email.':'%s, semana que termina el %s. La oficina recibirá el PDF por correo.',

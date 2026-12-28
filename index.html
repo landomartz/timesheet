@@ -4,14 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <!-- Raise this and every ?v= together on each release; open apps then update themselves -->
-<meta name="app-version" content="9">
+<meta name="app-version" content="10">
 <meta name="theme-color" content="#14213d">
 <title>CrewSheet Pro</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icons/crewsheet-192.png">
 <link rel="apple-touch-icon" href="icons/crewsheet-180.png">
 <meta name="apple-mobile-web-app-title" content="CrewSheet">
-<link rel="stylesheet" href="app.css?v=9">
+<link rel="stylesheet" href="app.css?v=10">
 </head>
 <body>
 
@@ -33,11 +33,20 @@
     <div id="company-box"><label for="fi-company">Company</label><textarea class="field" id="fi-company" rows="1" placeholder="Company name" oninput="saveJob()"></textarea></div>
     <div><label for="fi-job">Job / Project</label><input class="field" id="fi-job" placeholder="Job site" oninput="saveJob()"></div>
     <div><label for="fi-foreman">Foreman</label><input class="field" id="fi-foreman" placeholder="Name" oninput="saveJob()"></div>
-    <div><label for="fi-weekend">Week ending</label><input class="field" id="fi-weekend" type="date" oninput="saveJob();renderHolidays()"></div>
+    <div><label for="fi-weekend">Week ending</label><input class="field" id="fi-weekend" type="date" oninput="saveJob();renderHolidays();loadReceipts()"></div>
     <div id="holidays"><label>Paid holiday this week</label><div class="chips" id="hol-chips"></div>
       <p class="hint">Tap the day. Every worker gets 8 paid hours that don't count toward overtime.</p></div>
   </section>
   <section id="sheet"></section>
+  <section id="receipts" class="panel">
+    <h2>Receipts</h2>
+    <p>Take a photo of each receipt from this week. They go at the end of the PDF.</p>
+    <div id="receipt-list"></div>
+    <p id="receipt-other" hidden></p>
+    <div class="row"><label class="btn" id="btn-add-receipt">+ Add receipt<input type="file" accept="image/*" multiple onchange="addReceipts(this)"></label>
+      <strong id="receipt-total" class="push"></strong>
+      <button class="btn" id="btn-receipts" onclick="sendReceipts()" hidden>Receipts only</button></div>
+  </section>
   <section id="submit-panel" class="panel" hidden>
     <h2>Send to the office</h2>
     <p id="submit-note"></p>
@@ -116,12 +125,13 @@
   </div>
 </div>
 
-<script src="lang.js?v=9"></script>
+<script src="lang.js?v=10"></script>
 <script src="jspdf.umd.min.js"></script>
 <script src="supabase.umd.js"></script>
-<script src="config.js?v=9"></script>
-<script src="core.js?v=9"></script>
-<script src="cloud.js?v=9"></script>
+<script src="config.js?v=10"></script>
+<script src="core.js?v=10"></script>
+<script src="cloud.js?v=10"></script>
+<script src="receipts.js?v=10"></script>
 <script>
 // ═══════════════════════════════════════════════
 //  CONSTANTS + STATE
@@ -484,18 +494,19 @@ function buildPrintHTML(){
 
 // iPhone's Print button is unreliable outside Safari, so there we open the
 // share sheet with the PDF, which also contains Print.
-function doPrint(){
-  if(!workers.length){ toast(t('Add a worker first')); return; }
+async function doPrint(){
+  if(!pdfReady()) return;
   const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent);
   if(isIOS && canSharePDF()){ sendPDF(); return; }
-  $('print-sheet').innerHTML = buildPrintHTML();
+  $('print-sheet').innerHTML = buildPrintHTML()+receipts.map((r,i)=>`<div class="wp"><p>${esc(receiptLine(r,i))}</p><img src="${r.img}" style="max-width:100%;max-height:9in"></div>`).join('');
+  await Promise.all([...$('print-sheet').querySelectorAll('img')].map(x=>x.decode().catch(()=>{})));
   window.print();
 }
 
 // ═══════════════════════════════════════════════
 //  PDF — same layout as the paper sheet, one page per worker
 // ═══════════════════════════════════════════════
-function pdfFile(){ return new File([buildPDF(job,workers).output('blob')],pdfName(job),{type:'application/pdf'}); }
+function pdfFile(){ return new File([buildPDF(job,workers,receipts).output('blob')],pdfName(job),{type:'application/pdf'}); }
 
 // Phones and tablets whose browser can hand a PDF to Mail, Messages, etc.
 function canSharePDF(){
@@ -505,7 +516,7 @@ function canSharePDF(){
   }catch(e){ return false; }
 }
 function pdfReady(){
-  if(!workers.length){ toast(t('Add a worker first')); return false; }
+  if(!workers.length && !receipts.length){ toast(t('Add a worker first')); return false; }
   if(!window.jspdf){ toast(t('PDF tool did not load. Check your connection and reload the page.')); return false; }
   return true;
 }
@@ -513,8 +524,7 @@ function downloadPDF(){
   if(!pdfReady()) return;
   saveFile(pdfFile()); toast(t('PDF downloaded'));
 }
-async function sharePDF(title){
-  const file=pdfFile();
+async function sharePDF(file,title){
   try{ await navigator.share({files:[file],title}); }
   catch(e){
     if(e.name==='AbortError'||e.name==='InvalidStateError') return; // closed, or already open
@@ -523,7 +533,7 @@ async function sharePDF(title){
 }
 function sendPDF(){
   if(!pdfReady()) return;
-  if(canSharePDF()) sharePDF(emailSubject()); else downloadPDF();
+  if(canSharePDF()) sharePDF(pdfFile(),emailSubject()); else downloadPDF();
 }
 
 // ═══════════════════════════════════════════════
@@ -550,7 +560,7 @@ function sendEmail(){
   officeEmail=to; persist(); closeEmail();
   if(canSharePDF()){
     navigator.clipboard?.writeText(to).catch(()=>{});
-    sharePDF(subj);
+    sharePDF(pdfFile(),subj);
     return;
   }
   saveFile(pdfFile());
@@ -586,16 +596,16 @@ async function sendOffice(){
   if(!code){ $('of-code').focus(); return; }
   sending=true;
   officeSay('Sending...',t('Keep the app open for a moment.'));
-  const stop=new AbortController(), timer=setTimeout(()=>stop.abort(),45000);
+  const stop=new AbortController(), timer=setTimeout(()=>stop.abort(),receipts.length?120000:45000);
   try{
-    const data=JSON.stringify({job,workers});
+    const data=JSON.stringify({job,workers,receipts:receipts.map(receiptMeta)});
     const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(data));
     const c=workers.map(calcWorker), sum=k=>num(c.reduce((a,x)=>a+x[k],0));
     const body={code,
       id:[...new Uint8Array(hash)].map(b=>b.toString(16).padStart(2,'0')).join(''), // same hours = same id, so a retry isn't emailed twice
       filename:pdfName(job,job.foreman), subject:emailSubject()+(job.foreman?` - ${job.foreman}`:''),
-      text:`Timesheet attached.\n\nForeman: ${job.foreman||'-'}\nJob: ${job.site||'-'}\nWeek ending: ${fmtDate(job.weekend)}\nWorkers: ${workers.length}\nHours: ${sum('totalHrs')} (regular ${sum('totalReg')}, overtime ${sum('totalOT')}, holiday ${sum('totalHol')})`,
-      pdf:buildPDF(job,workers).output('datauristring').split('base64,')[1]};
+      text:`Timesheet attached.\n\nForeman: ${job.foreman||'-'}\nJob: ${job.site||'-'}\nWeek ending: ${fmtDate(job.weekend)}\nWorkers: ${workers.length}\nHours: ${sum('totalHrs')} (regular ${sum('totalReg')}, overtime ${sum('totalOT')}, holiday ${sum('totalHol')})${receipts.length?`\nReceipts: ${receipts.length}, ${money(sumReceipts(receipts))}`:''}`,
+      pdf:buildPDF(job,workers,receipts).output('datauristring').split('base64,')[1]};
     // Sent as plain text: Google's scripts don't answer the browser check that JSON triggers
     const r=await fetch(EMAIL_URL,{method:'POST',body:JSON.stringify(body),signal:stop.signal});
     const a=await r.json();
@@ -698,6 +708,7 @@ $('btn-email').hidden = !!EMAIL_URL || canSharePDF();
 if(!canSharePDF()){ $('btn-pdf').textContent=t('Download PDF'); $('btn-save').hidden=true; }
 renderHolidays();
 render();
+loadReceipts();
 updateDataLists();
 </script>
 </body>

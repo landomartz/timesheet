@@ -13,6 +13,7 @@ Este repositorio es público: aquí no van nombres de personas, correos, precios
 ## Archivos
 - `index.html`: app del foreman. `office.html` + `office.js`: página de la oficina.
 - `core.js`: cálculo de horas y PDF, compartido por las dos. `lang.js`: textos en español. `app.css`: diseño.
+- `receipts.js`: fotos de recibos por semana, guardadas en el teléfono (IndexedDB `crewsheet`); salen al final del PDF.
 - `cloud.js`, `config.js`: cuentas y conexiones, apagadas mientras `config.js` esté vacío.
 - `setup/`: base de datos, envío por Gmail y **lista de pendientes** (`setup/README.md`).
 

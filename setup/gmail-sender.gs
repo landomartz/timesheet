@@ -21,7 +21,7 @@ function doPost(e) {
     }
 
     const pdf = Utilities.base64Decode(String(d.pdf || ''));
-    if (pdf.length > 8000000 || pdf.slice(0, 4).join() !== '37,80,68,70') // "%PDF"
+    if (pdf.length > 18000000 || pdf.slice(0, 4).join() !== '37,80,68,70') // "%PDF"
       return reply({ error: 'The PDF could not be read' });
 
     // If the phone lost signal after we sent it and tries again, don't send twice
