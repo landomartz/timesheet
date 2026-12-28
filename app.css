@@ -176,6 +176,14 @@ select.field{font-weight:500!important;padding-right:26px;background:#fff url("d
 .ask div{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}.ask form{display:flex;gap:8px}
 .nolunch{border:1px solid var(--line2);background:#fff;border-radius:8px;min-height:38px;padding:0 12px;margin-top:8px;font-size:.84rem;font-weight:650}
 .nolunch[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+.att{border-top:1px solid var(--line);padding:0 16px}
+.att summary{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;padding:10px 0;min-height:48px;cursor:pointer;list-style:none}
+.att summary::-webkit-details-marker{display:none}
+.att summary::before{content:"";width:8px;height:8px;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(-45deg)}
+.att[open] summary::before{transform:rotate(45deg)}
+.att .tags{margin:0 0 0 auto}
+.attday{display:grid;grid-template-columns:64px 1fr;gap:2px 8px;padding:8px 0;border-top:1px solid var(--line);font-size:.88rem}
+.attday .err{grid-column:2}.attday .err:empty{display:none}
 .tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .hrs{margin:0}.hrs .field{width:76px;display:block;text-align:center;font-weight:700;color:var(--ink)}
 .row .btn:disabled,.weekbar .btn:disabled{opacity:.45;cursor:default}
@@ -184,6 +192,6 @@ form.row .who{min-width:140px}
 #demo-note .linkbtn{padding:0 0 0 6px;text-decoration:underline}
 #clock input[type=time]{width:142px;text-align:left}
 .forgot label .field{display:block;margin-top:4px}
-.dayrow{background:var(--soft);flex-wrap:nowrap}.dayrow label{display:flex;align-items:center;gap:8px;margin-bottom:0}
+.dayrow{background:var(--soft)}.dayrow strong{flex:1 1 60px}.dayrow label{display:flex;align-items:center;gap:8px;margin-bottom:0}
 .forgot label{margin:0}.forgot select{flex:1 1 100%}.forgot input[type=date]{width:150px}.forgot .btn{align-self:flex-end}
-@media(max-width:768px){.shift .who,.person .who{flex-basis:100%}.shift .hrs{margin-right:auto}}
+@media(max-width:768px){.dayrow strong{flex-basis:100%}.dayrow label{display:block;flex:1}#clock .dayrow input[type=time]{width:100%;margin-top:4px}.shift .who,.person .who{flex-basis:100%}.shift .hrs{margin-right:auto}}

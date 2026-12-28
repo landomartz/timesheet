@@ -135,6 +135,7 @@ create table public.workers (
   foreman_id uuid not null,
   name       text not null check (length(trim(name)) between 1 and 80),
   token      text not null unique default replace(gen_random_uuid()::text,'-',''),
+  created_at timestamptz not null default now(),
   active     boolean not null default true
 );
 create table public.shifts (
@@ -157,13 +158,15 @@ create table public.shifts (
   approved_by text,
   approved_at timestamptz
 );
--- Start of work: one usual time (day is null) and changes for single days.
--- Only used to suggest the hours; the real clock times are never changed.
+-- Start and finish of work: the usual ones (day is null) and changes for single
+-- days. The start is used to suggest the hours, and both to see who was late or
+-- left early. The real clock times are never changed.
 create table public.starts (
   company_id uuid not null references public.companies on delete cascade,
   foreman_id uuid not null,
   day        date,
-  at         time not null,
+  at         time,
+  finish     time,
   unique nulls not distinct (foreman_id, day)
 );
 create index on public.shifts (foreman_id, started_at);
@@ -265,12 +268,12 @@ create function public.add_site(p_name text, p_lat float8, p_lng float8, p_radiu
 $$ insert into public.sites (company_id, foreman_id, name, lat, lng, radius_ft) values (public.need_company(), auth.uid(), trim(p_name), p_lat, p_lng, p_radius) $$;
 create function public.drop_site(p_id uuid) returns void language sql security definer set search_path = '' as
 $$ update public.sites set active = false where id = p_id and foreman_id = auth.uid() and company_id = public.need_company() $$;
-create function public.set_start(p_day date, p_at time) returns void language plpgsql security definer set search_path = '' as $$
+create function public.set_start(p_day date, p_at time, p_finish time default null) returns void language plpgsql security definer set search_path = '' as $$
 declare c uuid := public.need_company();
 begin
-  if p_at is null then delete from public.starts where foreman_id = auth.uid() and day is not distinct from p_day;
-  else insert into public.starts (company_id, foreman_id, day, at) values (c, auth.uid(), p_day, p_at)
-    on conflict (foreman_id, day) do update set at = excluded.at, company_id = excluded.company_id; end if;
+  if p_at is null and p_finish is null then delete from public.starts where foreman_id = auth.uid() and day is not distinct from p_day;
+  else insert into public.starts (company_id, foreman_id, day, at, finish) values (c, auth.uid(), p_day, p_at, p_finish)
+    on conflict (foreman_id, day) do update set at = excluded.at, finish = excluded.finish, company_id = excluded.company_id; end if;
 end $$;
 -- For people who forgot. The foreman can add a whole shift or a missing clock
 -- out, always marked as typed by the foreman, but not change a worker's own taps.
@@ -311,11 +314,11 @@ revoke all on public.sites, public.workers, public.shifts, public.starts from an
 grant select on public.sites, public.workers, public.shifts, public.starts to authenticated;
 revoke execute on function public.clock_worker(text), public.need_company(), public.clock_status(text), public.clock_punch(text,boolean,float8,float8,float8), public.clock_note(text,text),
   public.add_worker(text), public.new_link(uuid), public.drop_worker(uuid), public.add_site(text,float8,float8,int), public.drop_site(uuid),
-  public.set_start(date,time), public.add_shift(uuid,timestamptz,timestamptz), public.end_shift(uuid,timestamptz),
+  public.set_start(date,time,time), public.add_shift(uuid,timestamptz,timestamptz), public.end_shift(uuid,timestamptz),
   public.review_shift(uuid,numeric,timestamptz) from public, anon, authenticated;
 grant execute on function public.clock_status(text), public.clock_punch(text,boolean,float8,float8,float8), public.clock_note(text,text) to anon, authenticated;
 grant execute on function public.add_worker(text), public.new_link(uuid), public.drop_worker(uuid), public.add_site(text,float8,float8,int),
-  public.set_start(date,time), public.add_shift(uuid,timestamptz,timestamptz), public.end_shift(uuid,timestamptz),
+  public.set_start(date,time,time), public.add_shift(uuid,timestamptz,timestamptz), public.end_shift(uuid,timestamptz),
   public.drop_site(uuid), public.review_shift(uuid,numeric,timestamptz) to authenticated;
 
 -- Your first company. Change the name; the result shows the two codes to share.

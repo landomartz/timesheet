@@ -3,11 +3,12 @@
 // run on made-up data that is forgotten when the page closes.
 const token=location.hash.slice(1);
 const DEMO=!cloud.enabled;
+const QUARTER=15*6e4;
 const api=DEMO?demoApi():cloud;
 let view=token?'worker':'crew', demoWorker='w1';
 const PLACES=['White Cap','Home Depot','R&W','Office']; // where people go away from the job
 let busy=false, st=null, note='', ask=false, skew=0;                    // worker
-let starts=[], week=thisWeekEnd(), crew=[], sites=[], shifts=[], drafts={}, me=null, loadNo=0; // foreman
+let starts=[], week=thisWeekEnd(), crew=[], sites=[], shifts=[], drafts={}, me=null, loadNo=0, past=[], pastWeek='', opened=[]; // foreman
 addEventListener('hashchange',()=>location.reload());
 
 const time=iso=>new Date(iso).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
@@ -29,8 +30,8 @@ function toggleLunch(id){
 // Suggested hours: coming in before the start of the day doesn't add time, and
 // both taps go to the NEAREST quarter hour (7:07 is 7:00, 7:08 is 7:15). Always
 // rounding against the worker would be shorting their pay.
-const QUARTER=15*6e4;
-const startAt=day=>(starts.find(s=>s.day===day)||starts.find(s=>!s.day))?.at?.slice(0,5)||'';
+const planned=(day,k)=>(starts.find(s=>s.day===day)?.[k]||starts.find(s=>!s.day)?.[k]||'').slice(0,5);
+const startAt=day=>planned(day,'at');
 function counted(s){
   const day=dayOf(s.started_at), at=startAt(day), real=+new Date(s.started_at), first=at?+new Date(`${day}T${at}:00`):0;
   const from=Math.max(first,Math.round(real/QUARTER)*QUARTER), to=Math.round(new Date(s.ended_at)/QUARTER)*QUARTER;
@@ -103,11 +104,13 @@ async function startCrew(){
 async function loadCrew(quiet){
   const n=++loadNo;
   // Local midnight, so a day is the foreman's day
-  const from=new Date(addDays(week,-6)+'T00:00:00').toISOString(), to=new Date(addDays(week,1)+'T00:00:00').toISOString();
+  const range=w=>[new Date(addDays(w,-6)+'T00:00:00').toISOString(),new Date(addDays(w,1)+'T00:00:00').toISOString()], asked=week;
   try{
-    const r=await Promise.all([api.crew(),api.sites(),api.shifts(from,to),api.starts()]);
+    const r=await Promise.all([api.crew(),api.sites(),api.shifts(...range(week)),api.starts(),
+      // The three weeks before, for the attendance list. One request each: a big crew's month doesn't fit in one answer
+      ...(pastWeek===asked?[past]:[Promise.all([1,2,3].map(i=>api.shifts(...range(addDays(asked,-7*i))))).then(x=>x.flat())])]);
     if(n!==loadNo) return;
-    [crew,sites,shifts,starts]=r;
+    [crew,sites,shifts,starts,past]=r; pastWeek=asked;
   }catch(e){ if(n!==loadNo) return; if(!quiet) say(e); if(!$('clock').children.length) drawCrew(); return; }
   if(quiet && document.activeElement?.matches('#clock input,#clock select')) return; // don't close the keyboard
   drawCrew();
@@ -117,12 +120,37 @@ function placeTag(place,ft,label,site,where){
   const [css,text]={here:['ok',site?esc(site):t('at the job')],unsure:['wait',t('location not exact')],far:['no',t('%s away',feet(ft||0))],none:['no',t('no location')],nosite:['wait',t('no job saved')],foreman:['wait',t('typed by the foreman')]}[place]||['wait',''];
   return `<span class="tag ${css}">${t(label)}: ${text}</span>${where?`<span class="tag">${t('Says: %s',esc(t(where)))}</span>`:''}`;
 }
+
+// Who was late, left early or did not clock in, from the REAL times. "Late" uses
+// the same nearest quarter hour as the pay, so 7:07 is not late. A day counts as
+// missed only if somebody else in the crew worked it.
+function attendance(){
+  const all=[...past,...shifts], today=toISO(new Date()), workdays=[...new Set(all.map(s=>dayOf(s.started_at)))].sort().reverse();
+  return crew.map(w=>{
+    const days=[], since=w.created_at?dayOf(w.created_at):'';
+    workdays.forEach(d=>{
+      const mine=all.filter(s=>s.worker_id===w.id&&dayOf(s.started_at)===d).sort((a,b)=>a.started_at<b.started_at?-1:1);
+      if(!mine.length){ if(d>=since&&d<today) days.push({d,missed:true}); return; }
+      const first=mine[0], last=mine.at(-1), at=startAt(d), fin=planned(d,'finish'), q=x=>Math.round(new Date(x)/QUARTER)*QUARTER, on=x=>+new Date(`${d}T${x}:00`);
+      const late=at&&q(first.started_at)>on(at)?Math.floor((new Date(first.started_at)-on(at))/6e4):0;
+      const early=fin&&(!at||fin>at)&&last.ended_at&&q(last.ended_at)<on(fin)?Math.ceil((on(fin)-new Date(last.ended_at))/6e4):0;
+      days.push({d,first,last,late,early});
+    });
+    const n=k=>days.filter(x=>x[k]).length;
+    return {w,days,late:n('late'),early:n('early'),missed:n('missed')};
+  }).sort((a,b)=>b.late+b.early+b.missed-a.late-a.early-a.missed);
+}
+const mins=m=>m<60?`${m} min`:`${Math.floor(m/60)} h${m%60?` ${m%60} min`:''}`;
+function attendanceHTML(){
+  return attendance().map(({w,days,late,early,missed})=>`<details class="att" ${opened.includes(w.id)?'open':''} ontoggle="opened=this.open?[...new Set([...opened,'${w.id}'])]:opened.filter(x=>x!=='${w.id}')">
+    <summary><strong>${esc(w.name)}</strong><span class="tags">${late?`<span class="tag no">${t('Late: %s',late)}</span>`:''}${early?`<span class="tag wait">${t('Left early: %s',early)}</span>`:''}${missed?`<span class="tag">${t('No clock in: %s',missed)}</span>`:''}${late||early||missed?'':`<span class="tag ok">${t(days.length?'All good':'No days yet')}</span>`}</span></summary>
+    ${days.map(x=>`<div class="attday"><span>${dayName(x.d+'T12:00:00')}</span><span>${x.missed?t('did not clock in'):`${time(x.first.started_at)} – ${x.last.ended_at?time(x.last.ended_at):isOpen(x.last)?t('now'):t('no clock out')}`}</span><span class="err">${[x.late&&t('%s late',mins(x.late)),x.early&&t('%s early',mins(x.early))].filter(Boolean).join(', ')}</span></div>`).join('')}</details>`).join('');
+}
 const looksGood=s=>s.hours==null&&s.ended_at&&s.in_place==='here'&&s.out_place==='here'&&(!s.out_site||s.out_site===s.site_name)&&!counted(s).early;
 function drawCrew(){
   const now=shifts.filter(isOpen), review=shifts.filter(s=>s.hours==null&&!isOpen(s)), done=shifts.filter(s=>s.hours!=null);
   const good=review.filter(looksGood).length, current=week===thisWeekEnd();
   const keep={}; ['new-worker','new-site','new-radius','f-who','f-day','f-in','f-out'].forEach(id=>{ if($(id)) keep[id]=$(id).value; });
-  const days=[...new Set(review.map(s=>dayOf(s.started_at)))].sort();
   const counts=s=>{ if(!s.ended_at||s.hours!=null) return ''; const c=counted(s);
     return `<small>${c.worked?t('Counts %s – %s',time(c.from),time(c.to))+(c.lunch?t(', minus 30 min lunch'):''):t('Counts 0 h')}</small>${c.early?`<small class="err">${t('Came in over an hour early. If the day started earlier, change the start above.')}</small>`:''}`; };
   const card=s=>`<div class="row shift"><div class="who"><strong>${esc(s.worker_name)}</strong><small>${dayName(s.started_at)} · ${time(s.started_at)} – ${s.ended_at?time(s.ended_at):t('no clock out')}${s.site_name?' · '+esc(s.site_name):''}</small>${counts(s)}
@@ -131,6 +159,8 @@ function drawCrew(){
     ${s.hours!=null?`<strong>${num(s.hours)} h</strong><button class="linkbtn" onclick="review('${s.id}',true)">${t('Change')}</button>`
       :!s.ended_at?`<label class="hrs">${t('Clock out')}<input class="field" type="time" id="o-${s.id}" value="${esc(drafts[s.id]||'')}" oninput="drafts['${s.id}']=this.value"></label><button class="btn" onclick="closeShift('${s.id}')">${t('Save')}</button>`
       :`<label class="hrs">${t('Hours')}<input class="field" id="h-${s.id}" inputmode="decimal" maxlength="5" value="${esc(drafts[s.id]??num(counted(s).hours))}" oninput="drafts['${s.id}']=this.value"></label><button class="btn btn-main" onclick="review('${s.id}')">${t('Approve')}</button>`}</div>`;
+  const hoursOf=d=>`<label>${t('Start')}<input class="field d-start" type="time" value="${planned(d,'at')}" onchange="saveStart(${d?`'${d}'`:null},'at',this.value)"></label><label>${t('Finish')}<input class="field d-finish" type="time" value="${planned(d,'finish')}" onchange="saveStart(${d?`'${d}'`:null},'finish',this.value)"></label>`;
+  const byDay=list=>[...new Set(list.map(s=>dayOf(s.started_at)))].sort().map(d=>`<div class="row dayrow"><strong>${DS[dayKey(d+'T12:00:00')]} ${parseISO(d).getDate()}</strong>${hoursOf(d)}</div>${list.filter(s=>dayOf(s.started_at)===d).map(card).join('')}`).join('');
   $('clock').innerHTML=`${demoNote()}
   <div class="weekbar"><button class="btn" onclick="moveWeek(-7)" aria-label="${t('Previous week')}">‹</button><strong>${t('Week ending %s',fmtDate(week))}</strong><button class="btn" onclick="moveWeek(7)" aria-label="${t('Next week')}" ${current?'disabled':''}>›</button>
     <button class="btn push" onclick="loadCrew()">${t('Refresh')}</button></div>
@@ -138,15 +168,16 @@ function drawCrew(){
   <section class="panel"><h2>${t('To review')} (${review.length})</h2>
     <p>${t('30 minutes of lunch are already taken off when someone works more than 5 hours. Take off any other time they did not work, then approve. Location is only checked at clock in and clock out.')}</p>
     ${good>1?`<div class="row"><button class="btn" onclick="approveGood()">${t('Approve the %s that were at the job',good)}</button></div>`:''}
-    ${days.map(d=>`<div class="row dayrow"><strong>${DS[dayKey(d+'T12:00:00')]} ${parseISO(d).getDate()}</strong><label class="push">${t('Work started at')}<input class="field" type="time" value="${startAt(d)}" onchange="saveStart('${d}',this.value)"></label></div>${review.filter(s=>dayOf(s.started_at)===d).map(card).join('')}`).join('')}</section>
-  <section class="panel"><h2>${t('Approved')} (${done.length})</h2>${done.map(card).join('')}
+    ${byDay(review)}</section>
+  <section class="panel"><h2>${t('Approved')} (${done.length})</h2>${byDay(done)}
     <div class="row"><button class="btn btn-main" onclick="fill()" ${done.length?'':'disabled'}>${t('Put in the timesheet')}</button></div></section>
+  <section class="panel"><h2>${t('Attendance')}</h2><p>${t('This week and the three before, with the real times. Tap a name to see each day.')}</p>${attendanceHTML()}</section>
   <section class="panel"><h2>${t('Somebody forgot?')}</h2><p>${t('Add their time here. It is marked as typed by you.')}</p>
     <form class="row forgot" onsubmit="addForgot(event)"><select class="field" id="f-who" aria-label="${t('Worker')}">${crew.map(w=>`<option value="${w.id}">${esc(w.name)}</option>`).join('')}</select>
       <label>${t('Day')}<input class="field" type="date" id="f-day" required value="${toISO(new Date())}"></label><label>${t('In')}<input class="field" type="time" id="f-in" required value="${startAt(toISO(new Date()))}"></label><label>${t('Out')}<input class="field" type="time" id="f-out"></label><button class="btn" ${crew.length?'':'disabled'}>${t('Save')}</button></form>
     <p>${t('Leave "Out" empty if they are still working.')}</p></section>
-  <section class="panel"><h2>${t('Usual start time')}</h2><p>${t('Coming in before this does not add time. For a different day, like a 5 AM pour, change it in "To review". Times go to the nearest 15 minutes.')}</p>
-    <div class="row"><input class="field usual" type="time" aria-label="${t('Usual start time')}" value="${startAt('')}" onchange="saveStart(null,this.value)"></div></section>
+  <section class="panel"><h2>${t('Usual hours')}</h2><p>${t('Coming in before the start does not add time. For a different day, like a 5 AM pour or a day you sent everyone home early, change it on that day. The finish only shows who left early.')}</p>
+    <div class="row dayrow">${hoursOf('')}</div></section>
   <section class="panel"><h2>${t('My crew')}</h2><p>${t('Text each person their own link. It opens their clock, with no account or password.')}</p>
     ${crew.map(w=>`<div class="row person"><strong class="who">${esc(w.name)}</strong><button class="btn" onclick="sendLink('${w.id}')">${t('Send link')}</button><button class="linkbtn" onclick="act('newLink','${w.id}','Change this link? The old one will stop working.')">${t('New link')}</button><button class="linkbtn err" onclick="act('dropWorker','${w.id}','Remove this person? Their hours stay.')">${t('Remove')}</button></div>`).join('')}
     <form class="row" onsubmit="addWorker(event)"><input class="field who" id="new-worker" maxlength="80" required placeholder="${t('Full name')}" aria-label="${t('Full name')}"><button class="btn">${t('+ Add')}</button></form></section>
@@ -166,10 +197,11 @@ async function review(id,undo){
   try{ if(undo) drafts[id]=num(s.hours); await api.review(id,h,s.ended_at); if(!undo) delete drafts[id]; }catch(e){ say(e); }
   await loadCrew();
 }
-async function saveStart(day,at){
-  if(day&&!at) return;
+async function saveStart(day,key,value){
+  if(day&&!value) return;
+  const own=starts.find(s=>(s.day||null)===day)||{}, v={at:own.at,finish:own.finish,[key]:value};
   // Hours typed by hand stay; the rest follow the new start
-  try{ await api.setStart(day,at); }catch(e){ say(e); return; }
+  try{ await api.setStart(day,v.at,v.finish); }catch(e){ say(e); return; }
   document.activeElement?.blur(); await loadCrew();
 }
 // A clock out earlier than the clock in belongs to the next day
@@ -290,7 +322,14 @@ function demoApi(){
   const list=back?[S(a,at(1,7,0),at(1,15,30)),S(b,at(1,7,5),at(1,15,30)),S(c,at(1,7,2),at(1,17,40),{out_place:'far',out_ft:9800,out_note:'Home Depot'})]
                  :[S(a,at(0,0,5),at(0,0,20)),S(b,at(0,0,5),at(0,0,20)),S(c,at(0,0,5),at(0,0,25),{out_place:'far',out_ft:1850})];
   list.push(S(b,ago(.4),null),S(c,ago(.3),null,{in_place:'none',in_ft:null,site_name:null}));
-  const begin=[{day:null,at:'07:00'}];
+  const begin=[{day:null,at:'07:00',finish:'15:30'}];
+  // Whatever time the demo is opened, today's people just started
+  if(back){ const d=new Date(Math.floor((Date.now()-24*6e4)/QUARTER)*QUARTER); begin.push({day:toISO(d),at:`${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`}); }
+  // Earlier weeks, so the attendance list has something to show
+  for(let d=back+1;d<=17;d++){
+    const wd=new Date(at(d,12,0)).getDay(); if(wd===0||wd===6) continue;
+    people.forEach((w,i)=>{ if(i===2&&wd===1) return; list.push(S(w,at(d,i===2&&wd%2?7:6,i===2&&wd%2?25:55),at(d,i===1&&wd===5?14:15,i===1&&wd===5?0:32),{hours:8})); });
+  }
   const dist=(p,s)=>{ const r=Math.PI/180, q=Math.sin((s.lat-p.lat)*r/2)**2+Math.cos(s.lat*r)*Math.cos(p.lat*r)*Math.sin((s.lng-p.lng)*r/2)**2; return 2*20902231*Math.asin(Math.min(1,Math.sqrt(q))); };
   const status=w=>({name:people.find(p=>p.id===w).name,company:'Sample Company',now:new Date().toISOString(),
     open:list.find(s=>s.worker_id===w&&isOpen(s))||null,recent:list.filter(s=>s.worker_id===w).sort((x,y)=>x.started_at<y.started_at?1:-1)});
@@ -313,7 +352,7 @@ function demoApi(){
     addSite:async(name,lat,lng,radius_ft)=>{ places.push({id:id(),name,lat,lng,radius_ft}); },
     dropSite:async s=>{ places.splice(places.findIndex(p=>p.id===s),1); },
     starts:async()=>structuredClone(begin),
-    setStart:async(day,at)=>{ const i=begin.findIndex(b=>b.day===day); if(i>=0) begin.splice(i,1); if(at) begin.push({day,at}); },
+    setStart:async(day,at,finish)=>{ const i=begin.findIndex(b=>b.day===day); if(i>=0) begin.splice(i,1); if(at||finish) begin.push({day,at,finish}); },
     addShift:async(w,a,b)=>{
       const end=b||new Date().toISOString();
       if(a>new Date().toISOString()||b&&new Date(b)>Date.now()+3e5||end<=a||new Date(end)-new Date(a)>16*36e5) throw new Error('Check the times');
