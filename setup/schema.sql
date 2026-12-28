@@ -115,6 +115,209 @@ revoke execute on function public.my_company(), public.is_office(), public.join_
 grant execute on function public.my_company(), public.is_office(), public.join_company(text,text),
   public.submit_week(date,jsonb), public.set_approved(uuid,boolean,timestamptz), public.remove_member(uuid) to authenticated;
 
+-- ─── CREW CLOCK ───────────────────────────────────────────────
+-- Workers have no account: each one gets a personal link with a long random
+-- token. The time is always the server's, never the phone's. Only the distance
+-- to the job is kept, not where the person was.
+create table public.sites (
+  id         uuid primary key default gen_random_uuid(),
+  company_id uuid not null references public.companies on delete cascade,
+  foreman_id uuid not null,
+  name       text not null check (length(trim(name)) between 1 and 80),
+  lat        double precision not null check (lat between -90 and 90),
+  lng        double precision not null check (lng between -180 and 180),
+  radius_ft  int not null check (radius_ft between 100 and 5280),
+  active     boolean not null default true
+);
+create table public.workers (
+  id         uuid primary key default gen_random_uuid(),
+  company_id uuid not null references public.companies on delete cascade,
+  foreman_id uuid not null,
+  name       text not null check (length(trim(name)) between 1 and 80),
+  token      text not null unique default replace(gen_random_uuid()::text,'-',''),
+  active     boolean not null default true
+);
+create table public.shifts (
+  id          uuid primary key default gen_random_uuid(),
+  company_id  uuid not null references public.companies on delete cascade,
+  foreman_id  uuid not null,
+  worker_id   uuid not null references public.workers on delete cascade,
+  worker_name text not null,
+  site_name   text,
+  started_at  timestamptz not null default now(),
+  ended_at    timestamptz,
+  in_place    text not null,  -- here, unsure, far, none (no location), nosite, foreman (typed by the foreman)
+  in_ft       int,
+  out_place   text,
+  out_ft      int,
+  out_site    text,         -- the place where they clocked out, when it is a saved one
+  in_note     text,         -- where the worker says they were, away from the job
+  out_note    text,
+  hours       numeric(5,2) check (hours between 0 and 24),  -- set when the foreman approves
+  approved_by text,
+  approved_at timestamptz
+);
+-- Start of work: one usual time (day is null) and changes for single days.
+-- Only used to suggest the hours; the real clock times are never changed.
+create table public.starts (
+  company_id uuid not null references public.companies on delete cascade,
+  foreman_id uuid not null,
+  day        date,
+  at         time not null,
+  unique nulls not distinct (foreman_id, day)
+);
+create index on public.shifts (foreman_id, started_at);
+create index on public.shifts (worker_id, started_at);
+alter table public.sites   enable row level security;
+alter table public.workers enable row level security;
+alter table public.shifts  enable row level security;
+alter table public.starts  enable row level security;
+create policy "own starts" on public.starts  for select to authenticated using (foreman_id = auth.uid() and company_id = public.my_company());
+create policy "own sites"  on public.sites   for select to authenticated using (foreman_id = auth.uid() and company_id = public.my_company());
+create policy "own crew"   on public.workers for select to authenticated using (foreman_id = auth.uid() and company_id = public.my_company());
+create policy "own shifts" on public.shifts  for select to authenticated using (foreman_id = auth.uid() and company_id = public.my_company());
+
+create function public.clock_worker(p_token text) returns public.workers
+language plpgsql security definer set search_path = '' as $$
+declare w public.workers;
+begin
+  -- the lock makes two quick taps wait for each other
+  select * into w from public.workers where token = p_token and active for update;
+  if not found then raise exception 'This link no longer works. Ask your foreman for a new one.'; end if;
+  return w;
+end $$;
+
+-- A shift left open more than 16 hours is a forgotten clock out: the foreman
+-- fixes it, and the worker can clock in again.
+create function public.clock_status(p_token text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare w public.workers := public.clock_worker(p_token);
+begin
+  return jsonb_build_object(
+    'name', w.name, 'now', now(),
+    'company', (select name from public.companies where id = w.company_id),
+    'open', (select to_jsonb(s) from (select started_at, site_name, in_place, in_ft from public.shifts
+       where worker_id = w.id and ended_at is null and hours is null and started_at > now() - interval '16 hours'
+       order by started_at desc limit 1) s),
+    'recent', coalesce((select jsonb_agg(to_jsonb(s)) from (select started_at, ended_at, site_name, hours, in_place, out_place, in_ft, out_ft from public.shifts
+       where worker_id = w.id and started_at > now() - interval '8 days' order by started_at desc limit 20) s), '[]'));
+end $$;
+
+create function public.clock_punch(p_token text, p_in boolean, p_lat float8 default null, p_lng float8 default null, p_acc_ft float8 default null)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare w public.workers := public.clock_worker(p_token); o public.shifts; s record; site text; place text := 'none'; ft int;
+begin
+  if not (select active from public.companies where id = w.company_id) then
+    raise exception 'The company account is paused. Tell your foreman your hours.'; end if;
+  select * into o from public.shifts where worker_id = w.id and ended_at is null and hours is null
+    and started_at > now() - interval '16 hours' order by started_at desc limit 1;
+  -- a repeated tap changes nothing
+  if (p_in and o.id is not null) or (not p_in and o.id is null) then return public.clock_status(p_token); end if;
+
+  if p_lat between -90 and 90 and p_lng between -180 and 180 then
+    select x.name, x.radius_ft, x.d into s from (
+      select name, radius_ft, 2 * 20902231 * asin(least(1, sqrt(
+        sin(radians(lat - p_lat) / 2) ^ 2 + cos(radians(lat)) * cos(radians(p_lat)) * sin(radians(lng - p_lng) / 2) ^ 2))) as d
+      from public.sites where foreman_id = w.foreman_id and company_id = w.company_id and active) x
+      order by x.d - x.radius_ft limit 1;
+    if s.name is null then place := 'nosite';
+    else
+      ft := round(s.d);
+      place := case when s.d <= s.radius_ft and coalesce(p_acc_ft, 0) <= 1000 then 'here'
+                    when s.d - greatest(coalesce(p_acc_ft, 0), 0) <= s.radius_ft then 'unsure' else 'far' end;
+      if place <> 'far' then site := s.name; end if;
+    end if;
+  end if;
+  if p_in then
+    insert into public.shifts (company_id, foreman_id, worker_id, worker_name, site_name, in_place, in_ft)
+    values (w.company_id, w.foreman_id, w.id, w.name, site, place, ft);
+  else
+    update public.shifts set ended_at = now(), out_place = place, out_ft = ft,
+      out_site = site, site_name = coalesce(site_name, site) where id = o.id;
+  end if;
+  return public.clock_status(p_token);
+end $$;
+
+-- Where the last tap was made, for people away from the job (store, office...)
+create function public.clock_note(p_token text, p_note text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare w public.workers := public.clock_worker(p_token); s public.shifts; n text := nullif(left(trim(p_note), 60), '');
+begin
+  select * into s from public.shifts where worker_id = w.id and hours is null order by coalesce(ended_at, started_at) desc limit 1;
+  if s.id is null or coalesce(s.ended_at, s.started_at) < now() - interval '2 hours' then raise exception 'These hours changed. Check them again.'; end if;
+  if s.ended_at is null then update public.shifts set in_note = n where id = s.id;
+  else update public.shifts set out_note = n where id = s.id; end if;
+  return public.clock_status(p_token);
+end $$;
+
+create function public.need_company() returns uuid language plpgsql stable security definer set search_path = '' as $$
+begin
+  if public.my_company() is null then raise exception 'Join your company first'; end if;
+  return public.my_company();
+end $$;
+create function public.add_worker(p_name text) returns void language sql security definer set search_path = '' as
+$$ insert into public.workers (company_id, foreman_id, name) values (public.need_company(), auth.uid(), trim(p_name)) $$;
+create function public.new_link(p_id uuid) returns void language sql security definer set search_path = '' as
+$$ update public.workers set token = default where id = p_id and foreman_id = auth.uid() and company_id = public.need_company() $$;
+create function public.drop_worker(p_id uuid) returns void language sql security definer set search_path = '' as
+$$ update public.workers set active = false where id = p_id and foreman_id = auth.uid() and company_id = public.need_company() $$;
+create function public.add_site(p_name text, p_lat float8, p_lng float8, p_radius int) returns void language sql security definer set search_path = '' as
+$$ insert into public.sites (company_id, foreman_id, name, lat, lng, radius_ft) values (public.need_company(), auth.uid(), trim(p_name), p_lat, p_lng, p_radius) $$;
+create function public.drop_site(p_id uuid) returns void language sql security definer set search_path = '' as
+$$ update public.sites set active = false where id = p_id and foreman_id = auth.uid() and company_id = public.need_company() $$;
+create function public.set_start(p_day date, p_at time) returns void language plpgsql security definer set search_path = '' as $$
+declare c uuid := public.need_company();
+begin
+  if p_at is null then delete from public.starts where foreman_id = auth.uid() and day is not distinct from p_day;
+  else insert into public.starts (company_id, foreman_id, day, at) values (c, auth.uid(), p_day, p_at)
+    on conflict (foreman_id, day) do update set at = excluded.at, company_id = excluded.company_id; end if;
+end $$;
+-- For people who forgot. The foreman can add a whole shift or a missing clock
+-- out, always marked as typed by the foreman, but not change a worker's own taps.
+create function public.add_shift(p_worker uuid, p_start timestamptz, p_end timestamptz) returns void
+language plpgsql security definer set search_path = '' as $$
+declare w public.workers;
+begin
+  select * into w from public.workers where id = p_worker and active and foreman_id = auth.uid() and company_id = public.need_company() for update;
+  if not found then raise exception 'Something went wrong'; end if;
+  if p_start is null or p_start > now() or p_end > now() + interval '5 minutes' or p_end <= p_start or coalesce(p_end, now()) - p_start > interval '16 hours' then
+    raise exception 'Check the times'; end if;
+  if exists (select 1 from public.shifts where worker_id = w.id and started_at < coalesce(p_end, now())
+      and coalesce(ended_at, case when hours is null then least(now(), started_at + interval '16 hours') end, started_at + interval '1 second') > p_start) then
+    raise exception 'This person already has hours at that time'; end if;
+  insert into public.shifts (company_id, foreman_id, worker_id, worker_name, started_at, ended_at, in_place, out_place)
+  values (w.company_id, w.foreman_id, w.id, w.name, p_start, p_end, 'foreman', case when p_end is not null then 'foreman' end);
+end $$;
+create function public.end_shift(p_id uuid, p_end timestamptz) returns void
+language plpgsql security definer set search_path = '' as $$
+declare s public.shifts;
+begin
+  select * into s from public.shifts where id = p_id and foreman_id = auth.uid() and company_id = public.need_company() for update;
+  if not found or s.ended_at is not null or s.hours is not null then raise exception 'These hours changed. Check them again.'; end if;
+  if p_end is null or p_end <= s.started_at or p_end > now() + interval '5 minutes' or p_end - s.started_at > interval '16 hours' then raise exception 'Check the times'; end if;
+  update public.shifts set ended_at = p_end, out_place = 'foreman' where id = p_id;
+end $$;
+-- p_hours null undoes the approval. p_seen is the clock out the foreman was looking at.
+create function public.review_shift(p_id uuid, p_hours numeric, p_seen timestamptz) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  update public.shifts set hours = p_hours, approved_at = case when p_hours is not null then now() end,
+    approved_by = case when p_hours is not null then (select name from public.members where user_id = auth.uid()) end
+  where id = p_id and foreman_id = auth.uid() and company_id = public.need_company() and ended_at is not distinct from p_seen;
+  if not found then raise exception 'These hours changed. Check them again.'; end if;
+end $$;
+
+revoke all on public.sites, public.workers, public.shifts, public.starts from anon, authenticated;
+grant select on public.sites, public.workers, public.shifts, public.starts to authenticated;
+revoke execute on function public.clock_worker(text), public.need_company(), public.clock_status(text), public.clock_punch(text,boolean,float8,float8,float8), public.clock_note(text,text),
+  public.add_worker(text), public.new_link(uuid), public.drop_worker(uuid), public.add_site(text,float8,float8,int), public.drop_site(uuid),
+  public.set_start(date,time), public.add_shift(uuid,timestamptz,timestamptz), public.end_shift(uuid,timestamptz),
+  public.review_shift(uuid,numeric,timestamptz) from public, anon, authenticated;
+grant execute on function public.clock_status(text), public.clock_punch(text,boolean,float8,float8,float8), public.clock_note(text,text) to anon, authenticated;
+grant execute on function public.add_worker(text), public.new_link(uuid), public.drop_worker(uuid), public.add_site(text,float8,float8,int),
+  public.set_start(date,time), public.add_shift(uuid,timestamptz,timestamptz), public.end_shift(uuid,timestamptz),
+  public.drop_site(uuid), public.review_shift(uuid,numeric,timestamptz) to authenticated;
+
 -- Your first company. Change the name; the result shows the two codes to share.
 with c as (insert into public.companies (name) values ('My Company') returning id)
 insert into public.invite_codes (company_id, role) select id, r from c, unnest(array['foreman','office']) r

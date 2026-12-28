@@ -1,0 +1,322 @@
+// Crew clock. With a personal link (clock.html#token) this is the worker's
+// screen; without one it is the foreman's. Until config.js is filled in, both
+// run on made-up data that is forgotten when the page closes.
+const token=location.hash.slice(1);
+const DEMO=!cloud.enabled;
+const api=DEMO?demoApi():cloud;
+let view=token?'worker':'crew', demoWorker='w1';
+const PLACES=['White Cap','Home Depot','R&W','Office']; // where people go away from the job
+let busy=false, st=null, note='', ask=false, skew=0;                    // worker
+let starts=[], week=thisWeekEnd(), crew=[], sites=[], shifts=[], drafts={}, me=null, loadNo=0; // foreman
+addEventListener('hashchange',()=>location.reload());
+
+const time=iso=>new Date(iso).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
+const dayOf=iso=>toISO(new Date(iso));
+const dayKey=iso=>DAYS[(new Date(iso).getDay()+3)%7];
+const dayName=iso=>`${DS[dayKey(iso)]} ${new Date(iso).getDate()}`;
+
+// Suggested hours: coming in before the start of the day doesn't add time, and
+// both taps go to the NEAREST quarter hour (7:07 is 7:00, 7:08 is 7:15). Always
+// rounding against the worker would be shorting their pay.
+const QUARTER=15*6e4;
+const startAt=day=>(starts.find(s=>s.day===day)||starts.find(s=>!s.day))?.at?.slice(0,5)||'';
+function counted(s){
+  const day=dayOf(s.started_at), at=startAt(day), real=+new Date(s.started_at), first=at?+new Date(`${day}T${at}:00`):0;
+  const from=Math.max(first,Math.round(real/QUARTER)*QUARTER), to=Math.round(new Date(s.ended_at)/QUARTER)*QUARTER;
+  return {from:new Date(from),to:new Date(to),hours:Math.max(0,(to-from)/36e5),early:first-real>60*6e4}; // over an hour early: maybe the day started earlier
+}
+const say=e=>toast(t(ES[e?.message]?e.message:'Something went wrong. Check your signal and try again.'));
+
+// Resolves with null when the phone gives no location; the punch still counts, but is marked
+function whereAmI(){
+  return new Promise(ok=>{
+    if(!navigator.geolocation) return ok(null);
+    navigator.geolocation.getCurrentPosition(
+      p=>ok({lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy*3.28084}),
+      ()=>ok(null),{enableHighAccuracy:true,timeout:12000,maximumAge:0});
+  });
+}
+
+// ─── WORKER ───────────────────────────────────────────────────
+async function loadWorker(){
+  try{ st=await api.clockStatus(DEMO?demoWorker:token); skew=new Date(st.now)-Date.now(); }
+  catch(e){ if(!st){ $('clock').innerHTML=`<section class="panel clockbox"><p class="err">${t(ES[e?.message]?e.message:'Something went wrong. Check your signal and try again.')}</p><button class="btn" onclick="loadWorker()">${t('Try again')}</button></section>`; return; } }
+  drawWorker();
+}
+function elapsed(){
+  const m=Math.max(0,Math.floor((Date.now()+skew-new Date(st.open.started_at))/60000));
+  return `${Math.floor(m/60)} h ${String(m%60).padStart(2,'0')} min`;
+}
+function drawWorker(){
+  const o=st.open;
+  $('clock').innerHTML=`${demoNote()}<section class="panel clockbox">
+    <h2>${esc(st.name)}</h2><p>${esc(st.company)}</p>
+    <div class="clockstate">${o?`${t('Working since %s',time(o.started_at))}<b id="elapsed">${elapsed()}</b>${o.site_name?`<span>${esc(o.site_name)}</span>`:''}`:t('You are not clocked in')}</div>
+    <button class="punch ${o?'out':'in'}" id="punch" onclick="punch(${!o})" ${busy?'disabled':''}>${busy?t('One moment...'):t(o?'Clock out':'Clock in')}</button>
+    <p id="punch-note" role="status">${note||t('Your location is checked only when you tap, to confirm you are at the job. Your foreman sees the distance, not where you are.')}</p>
+    ${ask?`<div class="ask"><strong>${t('Where are you?')}</strong><div>${PLACES.map(p=>`<button class="btn" onclick="sendNote('${esc(p)}')">${esc(t(p))}</button>`).join('')}</div>
+      <form onsubmit="event.preventDefault();sendNote($('where').value)"><input class="field" id="where" maxlength="60" required placeholder="${t('Another place')}" aria-label="${t('Another place')}"><button class="btn">${t('Send')}</button></form></div>`:''}
+  </section>
+  ${st.recent.length?`<section class="panel"><h2>${t('My last days')}</h2>${st.recent.map(s=>`<div class="row"><div class="who">${dayName(s.started_at)}<small>${time(s.started_at)} – ${s.ended_at?time(s.ended_at):(o&&s.started_at===o.started_at?t('now'):t('no clock out'))}</small></div>
+    ${s.hours!=null?`<strong>${num(s.hours)} h</strong><span class="tag ok">${t('Approved')}</span>`:s.ended_at?`<span class="tag wait">${t('In review')}</span>`:''}</div>`).join('')}</section>`:''}`;
+}
+async function punch(isIn){
+  if(busy) return;
+  busy=true; ask=false; note=t('Checking your location...'); drawWorker();
+  const pos=await whereAmI();
+  try{
+    st=await api.clockPunch(DEMO?demoWorker:token,isIn,pos); skew=new Date(st.now)-Date.now();
+    const s=isIn?st.open:st.recent[0], at=s&&(isIn?s.started_at:s.ended_at);
+    ask=!!s&&(isIn?s.in_place:s.out_place)!=='here';
+    note=`<strong>${at?t(isIn?'Clocked in at %s.':'Clocked out at %s.',time(at)):''}</strong> `+
+      (!pos?t('Your phone did not share its location. Your foreman will see that.')
+       :s&&(isIn?s.in_place:s.out_place)==='far'?t('You are about %s from the job. Your foreman will see that.',feet(isIn?s.in_ft:s.out_ft)):'');
+  }catch(e){ note=`<span class="err">${t(ES[e?.message]?e.message:'Not saved. Check your signal and tap again. If it keeps failing, tell your foreman the time.')}</span>`; }
+  busy=false; drawWorker();
+}
+async function sendNote(where){
+  try{ st=await api.clockNote(DEMO?demoWorker:token,where); ask=false; note=t('Your foreman will see: %s',esc(t(where))); }catch(e){ say(e); return; }
+  drawWorker();
+}
+const feet=f=>f>=5280?`${(f/5280).toFixed(1)} mi`:`${f} ft`;
+
+// ─── FOREMAN ──────────────────────────────────────────────────
+async function startCrew(){
+  if(!DEMO){
+    try{ me=await requireMember(); }catch(e){ say(e); }
+    if(!me){ $('clock').innerHTML=`<section class="panel clockbox"><p>${t('Sign in to see your crew.')}</p><button class="btn btn-main" onclick="startCrew()">${t('Sign in')}</button></section>`; return; }
+  }
+  await loadCrew();
+}
+async function loadCrew(quiet){
+  const n=++loadNo;
+  // Local midnight, so a day is the foreman's day
+  const from=new Date(addDays(week,-6)+'T00:00:00').toISOString(), to=new Date(addDays(week,1)+'T00:00:00').toISOString();
+  try{
+    const r=await Promise.all([api.crew(),api.sites(),api.shifts(from,to),api.starts()]);
+    if(n!==loadNo) return;
+    [crew,sites,shifts,starts]=r;
+  }catch(e){ if(n!==loadNo) return; if(!quiet) say(e); if(!$('clock').children.length) drawCrew(); return; }
+  if(quiet && document.activeElement?.matches('#clock input,#clock select')) return; // don't close the keyboard
+  drawCrew();
+}
+const isOpen=s=>!s.ended_at&&s.hours==null&&Date.now()-new Date(s.started_at)<16*36e5;
+function placeTag(place,ft,label,site,where){
+  const [css,text]={here:['ok',site?esc(site):t('at the job')],unsure:['wait',t('location not exact')],far:['no',t('%s away',feet(ft||0))],none:['no',t('no location')],nosite:['wait',t('no job saved')],foreman:['wait',t('typed by the foreman')]}[place]||['wait',''];
+  return `<span class="tag ${css}">${t(label)}: ${text}</span>${where?`<span class="tag">${t('Says: %s',esc(t(where)))}</span>`:''}`;
+}
+const looksGood=s=>s.hours==null&&s.ended_at&&s.in_place==='here'&&s.out_place==='here'&&(!s.out_site||s.out_site===s.site_name)&&!counted(s).early;
+function drawCrew(){
+  const now=shifts.filter(isOpen), review=shifts.filter(s=>s.hours==null&&!isOpen(s)), done=shifts.filter(s=>s.hours!=null);
+  const good=review.filter(looksGood).length, current=week===thisWeekEnd();
+  const keep={}; ['new-worker','new-site','new-radius','f-who','f-day','f-in','f-out'].forEach(id=>{ if($(id)) keep[id]=$(id).value; });
+  const days=[...new Set(review.map(s=>dayOf(s.started_at)))].sort();
+  const counts=s=>{ if(!s.ended_at||s.hours!=null) return ''; const c=counted(s);
+    return `<small>${c.hours?t('Counts %s – %s',time(c.from),time(c.to)):t('Counts 0 h')}</small>${c.early?`<small class="err">${t('Came in over an hour early. If the day started earlier, change the start above.')}</small>`:''}`; };
+  const card=s=>`<div class="row shift"><div class="who"><strong>${esc(s.worker_name)}</strong><small>${dayName(s.started_at)} · ${time(s.started_at)} – ${s.ended_at?time(s.ended_at):t('no clock out')}${s.site_name?' · '+esc(s.site_name):''}</small>${counts(s)}
+      <div class="tags">${placeTag(s.in_place,s.in_ft,'In','',s.in_note)}${s.ended_at&&s.out_place?placeTag(s.out_place,s.out_ft,'Out',s.out_site!==s.site_name&&s.out_site,s.out_note):''}</div></div>
+    ${s.hours!=null?`<strong>${num(s.hours)} h</strong><button class="linkbtn" onclick="review('${s.id}',true)">${t('Change')}</button>`
+      :!s.ended_at?`<label class="hrs">${t('Clock out')}<input class="field" type="time" id="o-${s.id}" value="${esc(drafts[s.id]||'')}" oninput="drafts['${s.id}']=this.value"></label><button class="btn" onclick="closeShift('${s.id}')">${t('Save')}</button>`
+      :`<label class="hrs">${t('Hours')}<input class="field" id="h-${s.id}" inputmode="decimal" maxlength="5" value="${esc(drafts[s.id]??num(counted(s).hours))}" oninput="drafts['${s.id}']=this.value"></label><button class="btn btn-main" onclick="review('${s.id}')">${t('Approve')}</button>`}</div>`;
+  $('clock').innerHTML=`${demoNote()}
+  <div class="weekbar"><button class="btn" onclick="moveWeek(-7)" aria-label="${t('Previous week')}">‹</button><strong>${t('Week ending %s',fmtDate(week))}</strong><button class="btn" onclick="moveWeek(7)" aria-label="${t('Next week')}" ${current?'disabled':''}>›</button>
+    <button class="btn push" onclick="loadCrew()">${t('Refresh')}</button></div>
+  ${current?`<section class="panel"><h2>${t('Working now')} (${now.length})</h2>${now.map(s=>`<div class="row"><div class="who"><strong>${esc(s.worker_name)}</strong><small>${t('since %s',time(s.started_at))}${s.site_name?' · '+esc(s.site_name):''}</small></div>${placeTag(s.in_place,s.in_ft,'In','',s.in_note)}<button class="btn" onclick="closeShift('${s.id}',true)">${t('Clock out')}</button></div>`).join('')||`<p>${t('Nobody is clocked in.')}</p>`}</section>`:''}
+  <section class="panel"><h2>${t('To review')} (${review.length})</h2>
+    <p>${t('Subtract lunch or any time they did not work, then approve. Location is only checked at clock in and clock out.')}</p>
+    ${good>1?`<div class="row"><button class="btn" onclick="approveGood()">${t('Approve the %s that were at the job',good)}</button></div>`:''}
+    ${days.map(d=>`<div class="row dayrow"><strong>${DS[dayKey(d+'T12:00:00')]} ${parseISO(d).getDate()}</strong><label class="push">${t('Work started at')}<input class="field" type="time" value="${startAt(d)}" onchange="saveStart('${d}',this.value)"></label></div>${review.filter(s=>dayOf(s.started_at)===d).map(card).join('')}`).join('')}</section>
+  <section class="panel"><h2>${t('Approved')} (${done.length})</h2>${done.map(card).join('')}
+    <div class="row"><button class="btn btn-main" onclick="fill()" ${done.length?'':'disabled'}>${t('Put in the timesheet')}</button></div></section>
+  <section class="panel"><h2>${t('Somebody forgot?')}</h2><p>${t('Add their time here. It is marked as typed by you.')}</p>
+    <form class="row forgot" onsubmit="addForgot(event)"><select class="field" id="f-who" aria-label="${t('Worker')}">${crew.map(w=>`<option value="${w.id}">${esc(w.name)}</option>`).join('')}</select>
+      <label>${t('Day')}<input class="field" type="date" id="f-day" required value="${toISO(new Date())}"></label><label>${t('In')}<input class="field" type="time" id="f-in" required value="${startAt(toISO(new Date()))}"></label><label>${t('Out')}<input class="field" type="time" id="f-out"></label><button class="btn" ${crew.length?'':'disabled'}>${t('Save')}</button></form>
+    <p>${t('Leave "Out" empty if they are still working.')}</p></section>
+  <section class="panel"><h2>${t('Usual start time')}</h2><p>${t('Coming in before this does not add time. For a different day, like a 5 AM pour, change it in "To review". Times go to the nearest 15 minutes.')}</p>
+    <div class="row"><input class="field usual" type="time" aria-label="${t('Usual start time')}" value="${startAt('')}" onchange="saveStart(null,this.value)"></div></section>
+  <section class="panel"><h2>${t('My crew')}</h2><p>${t('Text each person their own link. It opens their clock, with no account or password.')}</p>
+    ${crew.map(w=>`<div class="row person"><strong class="who">${esc(w.name)}</strong><button class="btn" onclick="sendLink('${w.id}')">${t('Send link')}</button><button class="linkbtn" onclick="act('newLink','${w.id}','Change this link? The old one will stop working.')">${t('New link')}</button><button class="linkbtn err" onclick="act('dropWorker','${w.id}','Remove this person? Their hours stay.')">${t('Remove')}</button></div>`).join('')}
+    <form class="row" onsubmit="addWorker(event)"><input class="field who" id="new-worker" maxlength="80" required placeholder="${t('Full name')}" aria-label="${t('Full name')}"><button class="btn">${t('+ Add')}</button></form></section>
+  <section class="panel"><h2>${t('Job places')}</h2><p>${t('Stand in the middle of the job and save it here. The clock compares each tap with this place.')}</p>
+    ${sites.map(s=>`<div class="row"><div class="who"><strong>${esc(s.name)}</strong><small>${t('%s ft around',s.radius_ft)}</small></div><button class="linkbtn err" onclick="act('dropSite','${s.id}','Remove this job place?')">${t('Remove')}</button></div>`).join('')}
+    <form class="row" onsubmit="addSite(event)"><input class="field who" id="new-site" maxlength="80" required placeholder="${t('Job name')}" aria-label="${t('Job name')}">
+      <select class="field" id="new-radius" aria-label="${t('Distance')}">${[200,300,500,1000,2000].map(r=>`<option value="${r}"${r===300?' selected':''}>${r} ft</option>`).join('')}</select><button class="btn" id="btn-site">${t('Save this place')}</button></form></section>
+  ${DEMO?'':`<div class="row"><a class="linkbtn" href="./">${t('Open the timesheet')}</a><button class="linkbtn push" onclick="leave()">${t('Sign out')}</button></div>`}`;
+  for(const id in keep) $(id).value=keep[id];
+}
+async function leave(){ await cloud.signOut(); location.reload(); }
+function moveWeek(n){ week=addDays(week,n); drafts={}; loadCrew(); }
+function parseShift(v){ const s=String(v).trim().replace(',','.'); return /^(\d+\.?\d*|\.\d+)$/.test(s)&&+s<=24?Math.round(s*100)/100:null; }
+async function review(id,undo){
+  const s=shifts.find(x=>x.id===id), h=undo?null:parseShift($('h-'+id).value);
+  if(!undo&&h===null){ toast(t('Write the hours, from 0 to 24')); $('h-'+id).focus(); return; }
+  try{ if(undo) drafts[id]=num(s.hours); await api.review(id,h,s.ended_at); if(!undo) delete drafts[id]; }catch(e){ say(e); }
+  await loadCrew();
+}
+async function saveStart(day,at){
+  if(day&&!at) return;
+  // Hours typed by hand stay; the rest follow the new start
+  try{ await api.setStart(day,at); }catch(e){ say(e); return; }
+  document.activeElement?.blur(); await loadCrew();
+}
+// A clock out earlier than the clock in belongs to the next day
+function endOf(startISO,at){ const e=new Date(`${dayOf(startISO)}T${at}:00`); if(e<=new Date(startISO)) e.setDate(e.getDate()+1); return e.toISOString(); }
+async function closeShift(id,rightNow){
+  const s=shifts.find(x=>x.id===id), at=rightNow?'':$('o-'+id).value;
+  if(rightNow){ if(!confirm(t('Clock out %s now?',s.worker_name))) return; }
+  else if(!at){ $('o-'+id).focus(); return; }
+  try{ await api.endShift(id,rightNow?new Date().toISOString():endOf(s.started_at,at)); delete drafts[id]; }catch(e){ say(e); }
+  await loadCrew();
+}
+async function addForgot(e){
+  e.preventDefault();
+  const a=new Date(`${$('f-day').value}T${$('f-in').value}:00`).toISOString(), out=$('f-out').value;
+  try{ await api.addShift($('f-who').value,a,out?endOf(a,out):null); $('f-out').value=''; toast(t('Saved')); }catch(x){ say(x); return; }
+  await loadCrew();
+}
+async function approveGood(){
+  const list=shifts.filter(looksGood).map(s=>({s,h:parseShift($('h-'+s.id).value)}));
+  if(list.some(x=>x.h===null)){ toast(t('Write the hours, from 0 to 24')); return; }
+  if(!confirm(t('Approve these hours?')+'\n'+list.map(({s,h})=>`${s.worker_name}, ${dayName(s.started_at)}: ${h} h`).join('\n'))) return;
+  const r=await Promise.allSettled(list.map(({s,h})=>api.review(s.id,h,s.ended_at)));
+  r.forEach((x,i)=>{ if(x.status==='fulfilled') delete drafts[list[i].s.id]; });
+  const bad=r.find(x=>x.status==='rejected'); if(bad) say(bad.reason);
+  await loadCrew();
+}
+async function act(fn,id,question){
+  if(!confirm(t(question))) return;
+  try{ await api[fn](id); }catch(e){ say(e); }
+  await loadCrew();
+}
+async function addWorker(e){
+  e.preventDefault(); const f=$('new-worker'), name=f.value.trim(); if(!name) return;
+  if(crew.some(w=>nameKey(w.name)===nameKey(name))){ toast(t('That name is already on the list')); return; } // hours are matched by name
+  try{ await api.addWorker(name); f.value=''; }catch(x){ say(x); return; }
+  await loadCrew();
+}
+async function addSite(e){
+  e.preventDefault(); const name=$('new-site').value.trim(), radius=+$('new-radius').value; if(!name) return;
+  $('btn-site').disabled=true; toast(t('Checking your location...'));
+  const p=await whereAmI();
+  $('btn-site').disabled=false;
+  if(!p){ toast(t('Your phone did not share its location. Allow it and try again.')); return; }
+  if(p.acc>300){ toast(t('The location is not exact enough here. Go outside and try again.')); return; }
+  try{ await api.addSite(name,p.lat,p.lng,radius); $('new-site').value=''; toast(t('Place saved')); }catch(x){ say(x); return; }
+  await loadCrew();
+}
+async function sendLink(id){
+  if(DEMO){ toast(t('In the demo there are no links. Use "See as worker" above.')); return; }
+  const w=crew.find(x=>x.id===id), url=location.href.split(/[?#]/)[0]+'#'+w.token;
+  const text=t('%s, this is your clock for work. It is only for you:',w.name)+' '+url;
+  if(navigator.share&&matchMedia('(pointer:coarse)').matches){
+    try{ await navigator.share({text}); return; }catch(e){ if(e.name==='AbortError') return; }
+  }
+  try{ await navigator.clipboard.writeText(text); toast(t('Link copied')); }catch(e){ prompt(t('Copy this link'),url); }
+}
+
+// Approved hours into the saved timesheet. For each worker and day with clock
+// hours, those replace what the sheet had that day, except paid holiday.
+// Running it twice gives the same sheet. Returns what would be replaced.
+function mergeClock(saved,list,weekEnd){
+  const d=structuredClone(saved); d.workers=d.workers||[]; d.job=d.job||{}; d.job.weekend=weekEnd;
+  const byWorker=new Map(), replaced=[];
+  list.forEach(s=>{
+    const k=nameKey(s.worker_name), w=byWorker.get(k)||{name:s.worker_name,days:{}}; byWorker.set(k,w);
+    const day=w.days[dayKey(s.started_at)]??={}, job=s.site_name||d.job.site||'';
+    day[job]=Math.round(((day[job]||0)+Number(s.hours))*100)/100;
+  });
+  byWorker.forEach((c,k)=>{
+    let w=d.workers.find(x=>nameKey(x.name)===k);
+    if(!w){ w={name:c.name,role:'',rate:'',jobs:[]}; (d.job.holidays||[]).forEach(h=>{ let j=w.jobs.find(isHoliday); if(!j) w.jobs.push(j={name:HOLIDAY,costCode:'',hours:{}}); j.hours[h]=8; }); d.workers.push(w); }
+    for(const day in c.days){
+      const old=w.jobs.filter(j=>!isHoliday(j)&&hrs(j,day));
+      const same=old.length===Object.values(c.days[day]).filter(Boolean).length&&old.every(j=>Math.abs((c.days[day][Object.keys(c.days[day]).find(n=>nameKey(n)===nameKey(j.name))]||0)-hrs(j,day))<.001);
+      if(same) continue;
+      if(old.length) replaced.push(`${w.name}, ${DS[day]}: ${num(old.reduce((a,j)=>a+hrs(j,day),0))} → ${num(Object.values(c.days[day]).reduce((a,b)=>a+b,0))} h`);
+      old.forEach(j=>delete j.hours[day]);
+      for(const name in c.days[day]){
+        if(!c.days[day][name]) continue;
+        let j=w.jobs.find(x=>!isHoliday(x)&&nameKey(x.name)===nameKey(name))||w.jobs.find(x=>!x.name&&!DAYS.some(y=>hrs(x,y)));
+        if(!j) w.jobs.push(j={name:'',costCode:'',hours:{}});
+        if(!j.name) j.name=name;
+        j.hours[day]=c.days[day][name];
+      }
+    }
+    if(!w.jobs.length) w.jobs.push({name:'',costCode:'',hours:{}});
+  });
+  return {data:d,replaced};
+}
+function fill(){
+  if(DEMO){ toast(t('In the real app, these hours go to your timesheet and the PDF.')); return; }
+  let saved={}; try{ saved=JSON.parse(localStorage.getItem('csp_v2')||'{}'); }catch(e){}
+  const sheetWeek=saved.job?.weekend, hasHours=(saved.workers||[]).some(w=>(w.jobs||[]).some(j=>DAYS.some(d=>hrs(j,d))));
+  if(hasHours&&sheetWeek&&sheetWeek!==week){
+    alert(t('Your timesheet still has hours for the week ending %s. Send it and clear its hours first, then come back.',fmtDate(sheetWeek))); return; }
+  const {data,replaced}=mergeClock(saved,shifts.filter(s=>s.hours!=null),week);
+  if(!data.job.foreman) data.job.foreman=me.name;
+  const left=shifts.filter(s=>s.hours==null).length;
+  if(left&&!confirm(t('%s without approval will not be included. Continue?',left))) return;
+  if(replaced.length&&!confirm(t('The timesheet already has other hours on these days. Replace them?')+'\n'+replaced.join('\n'))) return;
+  try{ localStorage.setItem('csp_v2',JSON.stringify(data)); }catch(e){ toast(t('The phone could not save this change')); return; }
+  location.href='./';
+}
+
+// ─── DEMO ─────────────────────────────────────────────────────
+function demoNote(){
+  return DEMO?`<div id="demo-note">${t('Demo with made-up people. Nothing is saved.')} <button class="linkbtn" onclick="swapDemo()">${t(view==='crew'?'See as worker':'See as foreman')}</button></div>`:'';
+}
+function swapDemo(){ view=view==='crew'?'worker':'crew'; note=''; st=null; start(); scrollTo(0,0); }
+function demoApi(){
+  const at=(ago,h,m)=>{ const d=new Date(); d.setDate(d.getDate()-ago); d.setHours(h,m,0,0); return d.toISOString(); };
+  let n=0; const id=()=>'x'+(++n), ago=h=>new Date(Date.now()-h*36e5).toISOString();
+  const people=[{id:'w1',name:'Ana Lopez'},{id:'w2',name:'Ben Ortiz'},{id:'w3',name:'Carl Reed'}], places=[{id:'s1',name:'Sample Job',radius_ft:300}];
+  const S=(w,a,b,x={})=>({id:id(),worker_id:w.id,worker_name:w.name,site_name:'Sample Job',started_at:a,ended_at:b,in_place:'here',in_ft:40,out_place:b?'here':null,out_ft:b?60:null,hours:null,...x});
+  const [a,b,c]=people;
+  // Finished shifts go on this work week's earlier days, or earlier today on a Thursday
+  const back=Math.min(1,(new Date().getDay()+3)%7);
+  const list=back?[S(a,at(1,7,0),at(1,15,30)),S(b,at(1,7,5),at(1,15,30)),S(c,at(1,7,2),at(1,17,40),{out_place:'far',out_ft:9800,out_note:'Home Depot'})]
+                 :[S(a,at(0,0,5),at(0,0,20)),S(b,at(0,0,5),at(0,0,20)),S(c,at(0,0,5),at(0,0,25),{out_place:'far',out_ft:1850})];
+  list.push(S(b,ago(.4),null),S(c,ago(.3),null,{in_place:'none',in_ft:null,site_name:null}));
+  const begin=[{day:null,at:'07:00'}];
+  const dist=(p,s)=>{ const r=Math.PI/180, q=Math.sin((s.lat-p.lat)*r/2)**2+Math.cos(s.lat*r)*Math.cos(p.lat*r)*Math.sin((s.lng-p.lng)*r/2)**2; return 2*20902231*Math.asin(Math.min(1,Math.sqrt(q))); };
+  const status=w=>({name:people.find(p=>p.id===w).name,company:'Sample Company',now:new Date().toISOString(),
+    open:list.find(s=>s.worker_id===w&&isOpen(s))||null,recent:list.filter(s=>s.worker_id===w).sort((x,y)=>x.started_at<y.started_at?1:-1)});
+  return {
+    clockStatus:async w=>structuredClone(status(w)),
+    clockPunch:async(w,isIn,p)=>{
+      // The sample job has no real place, so only places saved in the demo are measured
+      const real=places.filter(s=>s.lat!=null), near=p&&real.map(s=>({s,d:dist(p,s)})).sort((x,y)=>x.d-x.s.radius_ft-y.d+y.s.radius_ft)[0];
+      const place=!p?'none':!near?'nosite':near.d<=near.s.radius_ft&&p.acc<=1000?'here':near.d-p.acc<=near.s.radius_ft?'unsure':'far';
+      const ft=near?Math.round(near.d):null, name=place==='here'||place==='unsure'?near.s.name:null, now=new Date().toISOString(), o=status(w).open;
+      if(isIn&&!o) list.push(S(people.find(x=>x.id===w),now,null,{in_place:place,in_ft:ft,site_name:name}));
+      if(!isIn&&o) Object.assign(o,{ended_at:now,out_place:place,out_ft:ft,out_site:name});
+      return structuredClone(status(w));
+    },
+    clockNote:async(w,where)=>{ const s=status(w).recent[0]; s[s.ended_at?'out_note':'in_note']=where; return structuredClone(status(w)); },
+    crew:async()=>people.slice(), sites:async()=>places.slice(),
+    shifts:async(from,to)=>structuredClone(list.filter(s=>s.started_at>=from&&s.started_at<to).sort((x,y)=>x.started_at<y.started_at?-1:1)),
+    addWorker:async name=>{ people.push({id:id(),name}); }, newLink:async()=>{},
+    dropWorker:async w=>{ if(w!=='w1') people.splice(people.findIndex(p=>p.id===w),1); else toast(t('This one stays in the demo')); },
+    addSite:async(name,lat,lng,radius_ft)=>{ places.push({id:id(),name,lat,lng,radius_ft}); },
+    dropSite:async s=>{ places.splice(places.findIndex(p=>p.id===s),1); },
+    starts:async()=>structuredClone(begin),
+    setStart:async(day,at)=>{ const i=begin.findIndex(b=>b.day===day); if(i>=0) begin.splice(i,1); if(at) begin.push({day,at}); },
+    addShift:async(w,a,b)=>{
+      const end=b||new Date().toISOString();
+      if(a>new Date().toISOString()||b&&new Date(b)>Date.now()+3e5||end<=a||new Date(end)-new Date(a)>16*36e5) throw new Error('Check the times');
+      if(list.some(s=>s.worker_id===w&&s.started_at<end&&(s.ended_at||new Date().toISOString())>a)) throw new Error('This person already has hours at that time');
+      list.push(S(people.find(p=>p.id===w),a,b,{in_place:'foreman',in_ft:null,out_place:b?'foreman':null,out_ft:null,site_name:null}));
+    },
+    endShift:async(i,b)=>{ const s=list.find(x=>x.id===i); if(b<=s.started_at||new Date(b)>Date.now()+3e5) throw new Error('Check the times'); Object.assign(s,{ended_at:b,out_place:'foreman',out_ft:null}); },
+    review:async(i,h)=>{ list.find(s=>s.id===i).hours=h; }
+  };
+}
+
+function start(){ return view==='worker'?loadWorker():startCrew(); }
+start();
+setInterval(()=>{
+  if(document.hidden||busy) return;
+  if(view==='worker'){ if(st?.open&&$('elapsed')) $('elapsed').textContent=elapsed(); }
+  else if(DEMO||me) loadCrew(true);
+},60000);
+document.addEventListener('visibilitychange',()=>{ if(document.hidden||busy) return; if(view==='worker') loadWorker(); else if(DEMO||me) loadCrew(true); });

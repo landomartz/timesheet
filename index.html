@@ -4,14 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <!-- Raise this and every ?v= together on each release; open apps then update themselves -->
-<meta name="app-version" content="10">
+<meta name="app-version" content="11">
 <meta name="theme-color" content="#14213d">
 <title>CrewSheet Pro</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icons/crewsheet-192.png">
 <link rel="apple-touch-icon" href="icons/crewsheet-180.png">
 <meta name="apple-mobile-web-app-title" content="CrewSheet">
-<link rel="stylesheet" href="app.css?v=10">
+<link rel="stylesheet" href="app.css?v=11">
 </head>
 <body>
 
@@ -53,6 +53,7 @@
     <div class="row"><button class="btn btn-main" id="btn-submit" onclick="submitWeek()">Submit week</button><button class="linkbtn push" id="btn-out" onclick="signOutApp()" hidden>Sign out</button></div>
   </section>
   <section id="more">
+    <a class="btn btn-link" id="btn-clock" href="clock.html" hidden>Crew clock</a>
     <button class="btn" onclick="doPrint()">Print</button>
     <button class="btn" id="btn-save" onclick="downloadPDF()">Download PDF</button>
     <button class="btn btn-red" onclick="clearHours()">Clear hours</button>
@@ -125,13 +126,13 @@
   </div>
 </div>
 
-<script src="lang.js?v=10"></script>
+<script src="lang.js?v=11"></script>
 <script src="jspdf.umd.min.js"></script>
 <script src="supabase.umd.js"></script>
-<script src="config.js?v=10"></script>
-<script src="core.js?v=10"></script>
-<script src="cloud.js?v=10"></script>
-<script src="receipts.js?v=10"></script>
+<script src="config.js?v=11"></script>
+<script src="core.js?v=11"></script>
+<script src="cloud.js?v=11"></script>
+<script src="receipts.js?v=11"></script>
 <script>
 // ═══════════════════════════════════════════════
 //  CONSTANTS + STATE
@@ -702,6 +703,9 @@ window.addEventListener('resize',fitCompany);
 $('fi-job').value=job.site||'';
 $('fi-foreman').value=job.foreman||'';
 $('fi-weekend').value=job.weekend||'';
+$('btn-clock').hidden=!cloud.enabled;
+// Going back from the crew clock must show the hours it just saved, not an old copy
+window.addEventListener('pageshow',e=>{ if(e.persisted) location.reload(); });
 if(EMAIL_URL){ $('btn-office').hidden=false; $('btn-pdf').classList.remove('btn-main'); }
 // On phones "Send PDF" already offers Mail, so a second email button only confuses
 $('btn-email').hidden = !!EMAIL_URL || canSharePDF();

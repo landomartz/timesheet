@@ -14,6 +14,7 @@ Este repositorio es público: aquí no van nombres de personas, correos, precios
 - `index.html`: app del foreman. `office.html` + `office.js`: página de la oficina.
 - `core.js`: cálculo de horas y PDF, compartido por las dos. `lang.js`: textos en español. `app.css`: diseño.
 - `receipts.js`: fotos de recibos por semana, guardadas en el teléfono (IndexedDB `crewsheet`); salen al final del PDF.
+- `clock.html` + `clock.js`: reloj de entrada y salida. Con enlace personal (`#token`) es la pantalla del trabajador; sin él, la del foreman. Sin conexión configurada es una prueba con gente inventada.
 - `cloud.js`, `config.js`: cuentas y conexiones, apagadas mientras `config.js` esté vacío.
 - `setup/`: base de datos, envío por Gmail y **lista de pendientes** (`setup/README.md`).
 
@@ -23,6 +24,10 @@ Este repositorio es público: aquí no van nombres de personas, correos, precios
 - Holiday: 8 horas pagadas que no cuentan para las 40. Se guarda como un trabajo llamado "Holiday".
 - Gross paga overtime a 1.5.
 - En la oficina se suman las hojas de todos los foremen antes de calcular overtime.
+- Reloj: el trabajador marca, el foreman revisa y aprueba, y solo lo aprobado pasa a la hoja. La oficina no corrige marcas: eso es del foreman.
+- Reloj: llegar antes de la hora de entrada no suma. Hay una hora normal y se puede cambiar por día (colados a las 5 AM). Entrada y salida van a los 15 minutos MÁS CERCANOS, no siempre en contra del trabajador. La hora real nunca se cambia.
+- Reloj: si se le olvida a alguien, lo pone el foreman y queda marcado así. Fuera de la obra, la app pregunta dónde está (White Cap, Home Depot, R&W, oficina, otro).
+- Reloj: la ubicación solo se revisa al marcar y solo se guarda la distancia. No detecta a quien se va al carro a medio turno.
 - Se aceptan decimales con punto o coma (9.5, 9,5, 8.25).
 - Al escribir horas no se debe redibujar la página: solo `updateCalc()`. Redibujar cierra el teclado y hace brincar la pantalla.
 - PDF, correos y archivos de payroll siempre en inglés, aunque la app esté en español.
@@ -30,5 +35,5 @@ Este repositorio es público: aquí no van nombres de personas, correos, precios
 - Las horas viven en cada teléfono (`localStorage`: `csp_v2`, `csp_memory`). No cambiar esas claves sin migrar los datos.
 
 ## Al publicar
-Subir juntos `app-version` y todos los `?v=` en `index.html` y `office.html`; así las apps abiertas se actualizan solas.
+Subir juntos `app-version` y todos los `?v=` en `index.html`, `office.html` y `clock.html`; así las apps abiertas se actualizan solas.
 Todo texto nuevo en pantalla pasa por `t()` y lleva su traducción en `lang.js`.

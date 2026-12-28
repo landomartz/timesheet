@@ -7,6 +7,7 @@ const DS   = LANG==='es'
   : {thu:'Thu',fri:'Fri',sat:'Sat',sun:'Sun',mon:'Mon',tue:'Tue',wed:'Wed'};
 
 function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+const nameKey=s=>String(s||'').normalize('NFD').replace(/\p{M}/gu,'').trim().replace(/\s+/g,' ').toLowerCase();
 function num(v){ return String(Math.round(v*100)/100); }
 function n2(v){ return v===0?'—':num(v); }
 function hrs(j,d){ return parseFloat(j.hours?.[d])||0; }

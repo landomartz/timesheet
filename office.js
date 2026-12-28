@@ -1,8 +1,6 @@
 // Office page: one week, all foremen together.
 let week=thisWeekEnd(), sheets=[], team=[], codes=[], me=null;
 
-const nameKey=s=>String(s||'').normalize('NFD').replace(/\p{M}/gu,'').trim().replace(/\s+/g,' ').toLowerCase();
-
 // Put each worker's hours from every foreman together BEFORE calculating
 // overtime: 24 h with one foreman + 24 h with another is 8 h of overtime,
 // which neither sheet shows on its own.

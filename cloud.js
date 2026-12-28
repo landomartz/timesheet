@@ -23,6 +23,23 @@ const cloud = (()=>{
     removeMember:id=>rpc('remove_member',{p_user:id}),
     week:async w=>ok(await db.from('submissions').select('*').eq('week_ending',w).order('foreman_name')),
     team:async()=>ok(await db.from('members').select('user_id,name,role').order('name')),
+    // Crew clock. Workers use only the first two, with the token of their link.
+    clockStatus:token=>rpc('clock_status',{p_token:token}),
+    clockPunch:(token,isIn,p)=>rpc('clock_punch',{p_token:token,p_in:isIn,p_lat:p?.lat??null,p_lng:p?.lng??null,p_acc_ft:p?.acc??null}),
+    clockNote:(token,note)=>rpc('clock_note',{p_token:token,p_note:note}),
+    crew:async()=>ok(await db.from('workers').select('id,name,token').eq('active',true).order('name')),
+    sites:async()=>ok(await db.from('sites').select('id,name,radius_ft').eq('active',true).order('name')),
+    shifts:async(from,to)=>ok(await db.from('shifts').select('*').gte('started_at',from).lt('started_at',to).order('started_at')),
+    addWorker:name=>rpc('add_worker',{p_name:name}),
+    newLink:id=>rpc('new_link',{p_id:id}),
+    dropWorker:id=>rpc('drop_worker',{p_id:id}),
+    addSite:(name,lat,lng,radius)=>rpc('add_site',{p_name:name,p_lat:lat,p_lng:lng,p_radius:radius}),
+    dropSite:id=>rpc('drop_site',{p_id:id}),
+    starts:async()=>ok(await db.from('starts').select('day,at')),
+    setStart:(day,at)=>rpc('set_start',{p_day:day,p_at:at||null}),
+    addShift:(worker,start,end)=>rpc('add_shift',{p_worker:worker,p_start:start,p_end:end}),
+    endShift:(id,end)=>rpc('end_shift',{p_id:id,p_end:end}),
+    review:(id,hours,seen)=>rpc('review_shift',{p_id:id,p_hours:hours,p_seen:seen}),
     codes:async()=>ok(await db.from('invite_codes').select('role,code'))
   };
 })();
