@@ -80,7 +80,7 @@ function setLang(l){ localStorage.setItem('csp_lang',l); location.reload(); }
 document.documentElement.lang=LANG;
 if(LANG==='es'){
   const walk=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
-  while(walk.nextNode()){ const n=walk.currentNode, k=n.data.trim(); if(ES[k]) n.data=ES[k]; }
+  while(walk.nextNode()){ const n=walk.currentNode, k=n.data.trim(); if(ES[k]) n.data=n.data.replace(k,ES[k]); }
   document.querySelectorAll('[placeholder]').forEach(e=>{ e.placeholder=t(e.placeholder); });
 }
 {
