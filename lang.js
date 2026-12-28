@@ -30,6 +30,14 @@ const ES = {
   'Email timesheet':'Enviar por correo','Office email':'Correo de la oficina','Subject':'Asunto','Continue':'Continuar',
   'Next, choose your mail app. The PDF will be attached. The office email is copied, so just paste it in "To".':'Ahora escoge tu app de correo. El PDF ya va adjunto. El correo de la oficina queda copiado: solo pégalo en "Para".',
   'The PDF will download and your email will open. Attach the PDF before sending.':'Se va a descargar el PDF y se abrirá tu correo. Adjunta el PDF antes de enviar.',
+  // Send to office by email
+  'Send to office':'A la oficina','Send':'Enviar','Sending...':'Enviando...','Keep the app open for a moment.':'Deja la app abierta un momento.',
+  '%s, week ending %s. The office will get the PDF by email.':'%s, semana que termina el %s. La oficina recibirá el PDF por correo.',
+  'Sent':'Enviado','Done':'Listo','Close':'Cerrar','Try again':'Intentar otra vez','Not sent yet':'Todavía no se envió',
+  'The office has the timesheet for %s, week ending %s.':'La oficina ya tiene las horas de %s, semana que termina el %s.',
+  'There was no answer. Check your signal.':'No hubo respuesta. Revisa tu señal.','Your hours are still saved here.':'Tus horas siguen guardadas aquí.',
+  'That code is not right':'Ese código no es correcto','The email could not be sent':'No se pudo enviar el correo','The PDF could not be read':'No se pudo leer el PDF',
+  'The office email is not set up yet':'Falta configurar el correo de la oficina','Too many wrong codes. Try again in an hour':'Demasiados códigos incorrectos. Intenta en una hora',
   // Sending to the office + accounts
   'Send to the office':'Mandar a la oficina','Submit week':'Mandar semana','Sign out':'Cerrar sesión',
   'Signed in as %s, %s.':'Entraste como %s, %s.','Sign in once, then send your hours with one tap.':'Entra una vez y después manda tus horas con un toque.',

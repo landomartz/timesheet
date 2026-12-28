@@ -4,14 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <!-- Raise this and every ?v= together on each release; open apps then update themselves -->
-<meta name="app-version" content="8">
+<meta name="app-version" content="9">
 <meta name="theme-color" content="#14213d">
 <title>CrewSheet Pro</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icons/crewsheet-192.png">
 <link rel="apple-touch-icon" href="icons/crewsheet-180.png">
 <meta name="apple-mobile-web-app-title" content="CrewSheet">
-<link rel="stylesheet" href="app.css?v=8">
+<link rel="stylesheet" href="app.css?v=9">
 </head>
 <body>
 
@@ -21,8 +21,9 @@
     <button id="btn-lang"></button>
     <div class="actions">
       <button class="btn" onclick="openAdd()">+ Worker</button>
-      <button class="btn" onclick="openEmail()">Email</button>
+      <button class="btn" id="btn-email" onclick="openEmail()">Email</button>
       <button class="btn btn-main" id="btn-pdf" onclick="sendPDF()">Send PDF</button>
+      <button class="btn btn-main" id="btn-office" onclick="openOffice()" hidden>Send to office</button>
     </div>
   </div>
 </header>
@@ -102,12 +103,25 @@
   </div>
 </div>
 
-<script src="lang.js?v=8"></script>
+<div id="office-modal" class="overlay">
+  <div class="mbox" role="dialog" aria-labelledby="of-title">
+    <h2 id="of-title"></h2>
+    <p id="of-text" role="status"></p>
+    <div id="of-code-box"><label for="of-code">Office code</label>
+      <input class="field" id="of-code" autocomplete="off" autocapitalize="none"></div>
+    <div class="mbtns">
+      <button class="btn" id="of-cancel" onclick="closeOffice()">Cancel</button>
+      <button class="btn btn-main" id="of-send" onclick="sendOffice()">Send</button>
+    </div>
+  </div>
+</div>
+
+<script src="lang.js?v=9"></script>
 <script src="jspdf.umd.min.js"></script>
 <script src="supabase.umd.js"></script>
-<script src="config.js?v=8"></script>
-<script src="core.js?v=8"></script>
-<script src="cloud.js?v=8"></script>
+<script src="config.js?v=9"></script>
+<script src="core.js?v=9"></script>
+<script src="cloud.js?v=9"></script>
 <script>
 // ═══════════════════════════════════════════════
 //  CONSTANTS + STATE
@@ -547,6 +561,56 @@ function sendEmail(){
 }
 
 // ═══════════════════════════════════════════════
+//  SEND TO OFFICE — emails the PDF through setup/gmail-sender.gs.
+//  The address lives there, so foremen only confirm.
+// ═══════════════════════════════════════════════
+let sending=false;
+function officeSay(title,text,{code=false,send='',cancel=''}={}){
+  $('of-title').textContent=t(title); $('of-text').textContent=text;
+  $('of-code-box').hidden=!code;
+  $('of-send').hidden=!send; $('of-send').textContent=send&&t(send);
+  $('of-cancel').hidden=!cancel; $('of-cancel').textContent=cancel&&t(cancel);
+}
+function openOffice(){
+  if(!pdfReady()) return;
+  const saved=localStorage.getItem('csp_office_code')||'';
+  $('of-code').value=saved;
+  officeSay('Send to office',t('%s, week ending %s. The office will get the PDF by email.',nWorkers(workers.length),fmtDate(job.weekend)),
+    {code:!saved,send:'Send',cancel:'Cancel'});
+  $('office-modal').classList.add('on');
+}
+function closeOffice(){ if(!sending) $('office-modal').classList.remove('on'); }
+async function sendOffice(){
+  if(sending) return;
+  const code=$('of-code').value.trim();
+  if(!code){ $('of-code').focus(); return; }
+  sending=true;
+  officeSay('Sending...',t('Keep the app open for a moment.'));
+  const stop=new AbortController(), timer=setTimeout(()=>stop.abort(),45000);
+  try{
+    const data=JSON.stringify({job,workers});
+    const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(data));
+    const c=workers.map(calcWorker), sum=k=>num(c.reduce((a,x)=>a+x[k],0));
+    const body={code,
+      id:[...new Uint8Array(hash)].map(b=>b.toString(16).padStart(2,'0')).join(''), // same hours = same id, so a retry isn't emailed twice
+      filename:pdfName(job,job.foreman), subject:emailSubject()+(job.foreman?` - ${job.foreman}`:''),
+      text:`Timesheet attached.\n\nForeman: ${job.foreman||'-'}\nJob: ${job.site||'-'}\nWeek ending: ${fmtDate(job.weekend)}\nWorkers: ${workers.length}\nHours: ${sum('totalHrs')} (regular ${sum('totalReg')}, overtime ${sum('totalOT')}, holiday ${sum('totalHol')})`,
+      pdf:buildPDF(job,workers).output('datauristring').split('base64,')[1]};
+    // Sent as plain text: Google's scripts don't answer the browser check that JSON triggers
+    const r=await fetch(EMAIL_URL,{method:'POST',body:JSON.stringify(body),signal:stop.signal});
+    const a=await r.json();
+    if(a.ok!==true) throw new Error(a.error||'The email could not be sent');
+    localStorage.setItem('csp_office_code',code);
+    officeSay('Sent',t('The office has the timesheet for %s, week ending %s.',nWorkers(workers.length),fmtDate(job.weekend)),{cancel:'Done'});
+  }catch(e){
+    const badCode=e.message==='That code is not right';
+    if(badCode) localStorage.removeItem('csp_office_code');
+    const known=ES[e.message]?t(e.message)+'.':t('There was no answer. Check your signal.');
+    officeSay('Not sent yet',known+' '+t('Your hours are still saved here.'),{code:badCode,send:'Try again',cancel:'Close'});
+  }finally{ clearTimeout(timer); sending=false; }
+}
+
+// ═══════════════════════════════════════════════
 //  SUBMIT TO OFFICE (hidden until config.js is filled in)
 // ═══════════════════════════════════════════════
 function submitNote(m,sent){
@@ -608,7 +672,7 @@ function confirmAdd(){
   $('sheet').lastElementChild.scrollIntoView({block:'center'});
   toast(t('Added %s',name));
 }
-[['edit-modal',closeEdit,confirmEdit],['add-modal',closeAdd,confirmAdd],['email-modal',closeEmail,sendEmail]].forEach(([id,close,ok])=>{
+[['edit-modal',closeEdit,confirmEdit],['add-modal',closeAdd,confirmAdd],['email-modal',closeEmail,sendEmail],['office-modal',closeOffice,sendOffice]].forEach(([id,close,ok])=>{
   $(id).addEventListener('click',e=>{ if(e.target===e.currentTarget) close(); });
   $(id).addEventListener('keydown',e=>{
     if(e.key==='Escape') close();
@@ -628,6 +692,9 @@ window.addEventListener('resize',fitCompany);
 $('fi-job').value=job.site||'';
 $('fi-foreman').value=job.foreman||'';
 $('fi-weekend').value=job.weekend||'';
+if(EMAIL_URL){ $('btn-office').hidden=false; $('btn-pdf').classList.remove('btn-main'); }
+// On phones "Send PDF" already offers Mail, so a second email button only confuses
+$('btn-email').hidden = !!EMAIL_URL || canSharePDF();
 if(!canSharePDF()){ $('btn-pdf').textContent=t('Download PDF'); $('btn-save').hidden=true; }
 renderHolidays();
 render();
