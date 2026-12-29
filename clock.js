@@ -3,8 +3,7 @@
 // run on made-up data that is forgotten when the page closes.
 const token=location.hash.slice(1);
 const DEMO=!cloud.enabled||location.search==='?demo'; // clock.html?demo shows it to people without touching real data
-const QUARTER=15*6e4; // attendance: late or early by more than 7 minutes
-const PAY_ROUND=30*6e4; // pay: both taps go to the nearest half hour (owner's rule, 2026-12-29)
+const QUARTER=15*6e4;
 const api=DEMO?demoApi():cloud;
 let view=token?'worker':'crew', demoWorker='w1';
 const PLACES=['White Cap','Home Depot','R&W','Office']; // where people go away from the job
@@ -24,7 +23,7 @@ const dayName=iso=>`${DS[dayKey(iso)]} ${new Date(iso).getDate()}`;
 let splits={};
 function jobParts(s){
   if(!s.moves?.length) return null;
-  const c=counted(s), q=x=>Math.min(+c.to,Math.max(+c.from,Math.round(new Date(x)/PAY_ROUND)*PAY_ROUND)), out=[];
+  const c=counted(s), q=x=>Math.min(+c.to,Math.max(+c.from,Math.round(new Date(x)/QUARTER)*QUARTER)), out=[];
   const add=(job,ms)=>{ const p=out.find(x=>nameKey(x.job)===nameKey(job)); if(p) p.hours+=ms/36e5; else out.push({job,hours:ms/36e5}); };
   let at=+c.from, job=s.site_name||s.in_note||'';
   s.moves.forEach(m=>{ if(!m.arrived_at) return; add(job,Math.max(0,q(m.left_at)-at)); at=Math.max(at,q(m.left_at)); job=m.site||m.note||''; });
@@ -58,16 +57,15 @@ function toggleLunch(id){
 }
 
 // Suggested hours: coming in before the start of the day doesn't add time, and
-// both taps go to the nearest half hour: 6:44 is 6:30, 6:45 is 7:00.
+// both taps go to the NEAREST quarter hour (7:07 is 7:00, 7:08 is 7:15). Always
+// rounding against the worker would be shorting their pay.
 const planned=(day,k)=>(starts.find(s=>s.day===day)?.[k]||starts.find(s=>!s.day)?.[k]||'').slice(0,5);
 const startAt=day=>planned(day,'at');
 function counted(s){
   const day=dayOf(s.started_at), at=startAt(day), real=+new Date(s.started_at), first=at?+new Date(`${day}T${at}:00`):0;
-  const from=Math.max(first,Math.round(real/PAY_ROUND)*PAY_ROUND), end=+new Date(s.ended_at), to=Math.round(end/PAY_ROUND)*PAY_ROUND;
+  const from=Math.max(first,Math.round(real/QUARTER)*QUARTER), to=Math.round(new Date(s.ended_at)/QUARTER)*QUARTER;
   const worked=Math.max(0,(to-from)/36e5), lunch=worked>5&&longest(s)&&!noLunch.includes(s.id);
-  // Minutes worked that rounding leaves out, so the foreman sees it before approving
-  const lost=Math.max(0,Math.floor((end-Math.max(first,real)-worked*36e5)/6e4));
-  return {from:new Date(from),to:new Date(to),worked,lunch,lost,hours:worked-(lunch?.5:0),early:first-real>60*6e4}; // over an hour early: maybe the day started earlier
+  return {from:new Date(from),to:new Date(to),worked,lunch,hours:worked-(lunch?.5:0),early:first-real>60*6e4}; // over an hour early: maybe the day started earlier
 }
 const say=e=>toast(t(ES[e?.message]?e.message:'Something went wrong. Check your signal and try again.'));
 
@@ -189,7 +187,7 @@ function drawCrew(){
   const good=review.filter(looksGood).length, current=week===thisWeekEnd();
   const keep={}; ['new-worker','new-site','new-radius','f-who','f-day','f-in','f-out'].forEach(id=>{ if($(id)) keep[id]=$(id).value; });
   const counts=s=>{ if(!s.ended_at||s.hours!=null) return ''; const c=counted(s);
-    return `<small>${c.worked?t('Counts %s – %s',time(c.from),time(c.to))+(c.lunch?t(', minus 30 min lunch'):''):t('Counts 0 h')}${c.lost?`<br><span class="err">${t('Rounding takes off %s min',c.lost)}</span>`:''}</small>${c.early?`<small class="err">${t('Came in over an hour early. If the day started earlier, change the start above.')}</small>`:''}`; };
+    return `<small>${c.worked?t('Counts %s – %s',time(c.from),time(c.to))+(c.lunch?t(', minus 30 min lunch'):''):t('Counts 0 h')}</small>${c.early?`<small class="err">${t('Came in over an hour early. If the day started earlier, change the start above.')}</small>`:''}`; };
   // Real times at each place: Job A 7:00 – 11:00, drive 11:00 – 11:35, Job B 11:35 – 3:30
   const route=s=>{ let from=s.started_at, job=s.site_name||s.in_note; const out=[], leg=(n,a,b)=>out.push(`${esc(n||t('job without name'))} ${time(a)} – ${b?time(b):t('now')}`);
     s.moves.forEach(m=>{ leg(job,from,m.left_at); leg(t('Drive'),m.left_at,m.arrived_at||s.ended_at); from=m.arrived_at; job=m.site||m.note; }); if(from) leg(job,from,s.ended_at); return out.join('<br>'); };

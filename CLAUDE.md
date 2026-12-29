@@ -25,7 +25,7 @@ Este repositorio es público: aquí no van nombres de personas, correos, precios
 - Gross paga overtime a 1.5.
 - En la oficina se suman las hojas de todos los foremen antes de calcular overtime.
 - Reloj: el trabajador marca, el foreman revisa y aprueba, y solo lo aprobado pasa a la hoja. La oficina no corrige marcas: eso es del foreman.
-- Reloj: llegar antes de la hora de entrada no suma. Hay una hora normal y se puede cambiar por día (colados a las 5 AM). Entrada y salida van a la MEDIA HORA más cercana (6:44 es 6:30, 6:45 es 7:00; `PAY_ROUND`), decidido por el dueño; se le avisó que la regla federal habla de hasta 15 minutos y falta que lo confirme la oficina. La app avisa cuando el redondeo quita minutos. Asistencia sigue contando tarde desde 8 minutos. La hora real nunca se cambia.
+- Reloj: llegar antes de la hora de entrada no suma. Hay una hora normal y se puede cambiar por día (colados a las 5 AM). Entrada y salida van a los 15 minutos MÁS CERCANOS (6:52 es 6:45, 6:53 es 7:00), no siempre en contra del trabajador. El 2026-12-29 se probó la media hora y el dueño decidió seguir la regla federal: no volver a la media hora. La hora real nunca se cambia.
 - Reloj: se quitan 30 minutos de lonche solos, una vez al día, si trabajó más de 5 horas. El foreman toca "No lunch" si no lo tomaron.
 - Reloj: "Asistencia" muestra al foreman quién llegó tarde, se fue temprano o no marcó en 4 semanas, con las horas reales. La hora de salida normal solo sirve para eso, no cambia las horas.
 - Reloj: al cambiar de trabajo no se marca salida: "Going to another job" y "I arrived". El tiempo sigue, el camino cuenta para el trabajo al que van, y la hoja recibe las horas de cada trabajo. Si lo olvidan, el foreman usa "Two jobs".
