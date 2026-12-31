@@ -110,9 +110,7 @@ function sheetPDF(i){
 async function signOut(){ await cloud.signOut(); location.reload(); }
 
 function csv(name,rows){
-  // A leading ' stops spreadsheets from running text that looks like a formula
-  const q=v=>{ if(typeof v==='number') return num(v); v=String(v); if(/^[=+\-@\t\r]/.test(v)) v="'"+v; return '"'+v.replace(/"/g,'""')+'"'; };
-  saveFile(new File(['\ufeff'+rows.map(r=>r.map(q).join(',')).join('\r\n')],`${name} ${week}.csv`,{type:'text/csv'}));
+  saveFile(new File([csvText(rows)],`${name} ${week}.csv`,{type:'text/csv'}));
 }
 function ready(){
   if(!sheets.length){ toast(t('No hours yet for this week')); return false; }

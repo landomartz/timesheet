@@ -20,6 +20,7 @@ Este repositorio es público: aquí no van nombres de personas, correos, precios
 
 ## Reglas decididas
 - La semana va de jueves a miércoles.
+- Archivo de payroll (`csv`): un renglón por trabajador, día, obra y tipo de pago, para importarlo en FOUNDATION. Los números de empleado, obra, cost code y pago se escriben una vez y se quedan en el teléfono (`csp_codes`), nunca en este repositorio. Falta que payroll dé los números y pruebe una semana.
 - Overtime solo después de 40 horas TRABAJADAS por semana, no por día. El sábado se llena al último.
 - Holiday: 8 horas pagadas que no cuentan para las 40. Se guarda como un trabajo llamado "Holiday".
 - Gross paga overtime a 1.5.

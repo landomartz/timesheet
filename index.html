@@ -4,14 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <!-- Raise this and every ?v= together on each release; open apps then update themselves -->
-<meta name="app-version" content="20">
+<meta name="app-version" content="21">
 <meta name="theme-color" content="#14213d">
 <title>CrewSheet Pro</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icons/crewsheet-192.png">
 <link rel="apple-touch-icon" href="icons/crewsheet-180.png">
 <meta name="apple-mobile-web-app-title" content="CrewSheet">
-<link rel="stylesheet" href="app.css?v=20">
+<link rel="stylesheet" href="app.css?v=21">
 </head>
 <body>
 
@@ -56,6 +56,7 @@
     <a class="btn btn-link" id="btn-clock" href="clock.html" hidden>Crew clock</a>
     <button class="btn" onclick="doPrint()">Print</button>
     <button class="btn" id="btn-save" onclick="downloadPDF()">Download PDF</button>
+    <button class="btn" onclick="openPayroll()">Payroll file</button>
     <button class="btn btn-red" onclick="clearHours()">Clear hours</button>
     <button class="btn btn-red" onclick="clearAll()">Clear all</button>
   </section>
@@ -76,6 +77,8 @@
     <input class="field" id="edit-role">
     <label for="edit-rate">Pay rate ($/hr)</label>
     <input class="field" id="edit-rate" type="text" inputmode="decimal">
+    <label for="edit-emp">Employee number (optional)</label>
+    <input class="field" id="edit-emp" autocomplete="off" maxlength="20">
     <div class="mbtns">
       <button class="btn" onclick="closeEdit()">Cancel</button>
       <button class="btn btn-main" onclick="confirmEdit()">Save</button>
@@ -92,9 +95,24 @@
     <input class="field" id="m-role" placeholder="e.g. Carpenter">
     <label for="m-rate">Pay rate ($/hr, optional)</label>
     <input class="field" id="m-rate" type="text" inputmode="decimal" placeholder="e.g. 28.50">
+    <label for="m-emp">Employee number (optional)</label>
+    <input class="field" id="m-emp" autocomplete="off" maxlength="20">
     <div class="mbtns">
       <button class="btn" onclick="closeAdd()">Cancel</button>
       <button class="btn btn-main" onclick="confirmAdd()">Add worker</button>
+    </div>
+  </div>
+</div>
+
+<div id="payroll-modal" class="overlay">
+  <div class="mbox" role="dialog" aria-labelledby="pr-title">
+    <h2 id="pr-title">Payroll file</h2>
+    <p>The office can open this file or import it. Fill in the numbers when you have them. They stay saved on this phone.</p>
+    <div id="pr-list"></div>
+    <p id="pr-note" role="status"></p>
+    <div class="mbtns">
+      <button class="btn" onclick="closePayroll()">Close</button>
+      <button class="btn btn-main" onclick="sendPayroll()">Get the file</button>
     </div>
   </div>
 </div>
@@ -127,13 +145,13 @@
   </div>
 </div>
 
-<script src="lang.js?v=20"></script>
+<script src="lang.js?v=21"></script>
 <script src="jspdf.umd.min.js"></script>
 <script src="supabase.umd.js"></script>
-<script src="config.js?v=20"></script>
-<script src="core.js?v=20"></script>
-<script src="cloud.js?v=20"></script>
-<script src="receipts.js?v=20"></script>
+<script src="config.js?v=21"></script>
+<script src="core.js?v=21"></script>
+<script src="cloud.js?v=21"></script>
+<script src="receipts.js?v=21"></script>
 <script>
 // ═══════════════════════════════════════════════
 //  CONSTANTS + STATE
@@ -554,6 +572,61 @@ function sendPDF(){
 }
 
 // ═══════════════════════════════════════════════
+//  PAYROLL FILE — one row per worker, day, job and kind of pay, which is what
+//  FOUNDATION's time card import takes. Its numbers belong to each company, so
+//  they are typed once and kept by name on this phone (csp_codes), never here.
+// ═══════════════════════════════════════════════
+let codes={emp:{},job:{},cost:{},pay:{}};
+try{ const c=JSON.parse(localStorage.getItem('csp_codes')||'{}'); for(const k in codes) Object.assign(codes[k],c[k]); }catch(e){}
+function setCode(kind,key,val){
+  val=val.trim(); if(val) codes[kind][key]=val; else delete codes[kind][key];
+  try{ localStorage.setItem('csp_codes',JSON.stringify(codes)); }catch(e){ toast(t('The phone could not save this change')); }
+}
+const jobName=j=>(j.name||job.site||'').trim();
+// The number printed on the paper sheet, until the office gives another one
+const costNo=c=>codes.cost[c]??(COST_CODES.includes(c)?c.split('-')[0]:'');
+const PAY={reg:'Regular',ot:'Overtime',hol:'Holiday'};
+function payrollRows(){
+  const rows=[];
+  workers.forEach(w=>{ const c=calcWorker(w); w.jobs.forEach((j,i)=>DAYS.forEach((d,n)=>['reg','ot','hol'].forEach(k=>{
+    const h=c.jobCalcs[i][k][d]; if(!h) return;
+    const hol=k==='hol', name=hol?'':jobName(j), cost=hol?'':j.costCode;
+    rows.push([codes.emp[nameKey(w.name)]||'',w.name,fmtDate(addDays(job.weekend,n-6)),codes.job[nameKey(name)]||'',name,costNo(cost),cost.replace(/^\d-/,''),codes.pay[k]||'',PAY[k],h]);
+  }))); });
+  return rows;
+}
+function payrollNeeds(){ // [kind, key, label, value]
+  const used=workers.flatMap(w=>w.jobs).filter(j=>!isHoliday(j)), uniq=(list,key)=>[...new Map(list.map(x=>[key(x),x])).values()];
+  const rows=payrollRows(), pays=Object.keys(PAY).filter(k=>rows.some(r=>r[8]===PAY[k]));
+  return [
+    ['Employee numbers',uniq(workers.map(w=>w.name),nameKey).map(n=>['emp',nameKey(n),n,codes.emp[nameKey(n)]||''])],
+    ['Job numbers',uniq(used.map(jobName).filter(Boolean),nameKey).map(n=>['job',nameKey(n),n,codes.job[nameKey(n)]||''])],
+    ['Cost codes',uniq(used.map(j=>j.costCode).filter(Boolean),x=>x).map(c=>['cost',c,COST_CODES.includes(c)&&LANG==='es'?t(c):c,costNo(c)])],
+    ['Pay codes',pays.map(k=>['pay',k,t(PAY[k]),codes.pay[k]||''])]
+  ].filter(([,list])=>list.length);
+}
+function payrollNote(){
+  const rows=payrollRows(), n=payrollNeeds().flatMap(x=>x[1]).filter(x=>!x[3]).length, noCost=rows.some(r=>r[8]!==PAY.hol&&!r[6]);
+  $('pr-note').textContent=[n?t('Numbers missing: %s. The file still works to read or copy, but not to import by itself.',n):t('All the numbers are in.'),noCost?t('Some hours have no cost code.'):''].filter(Boolean).join(' ');
+}
+function openPayroll(){
+  if(!workers.length){ toast(t('Add a worker first')); return; }
+  if(!job.weekend||parseISO(job.weekend).getDay()!==3){ toast(t('Week ending must be a Wednesday')); $('fi-weekend').focus(); return; }
+  if(!payrollRows().length){ toast(t('No hours yet for this week')); return; }
+  $('pr-list').innerHTML=payrollNeeds().map(([title,list])=>`<h3>${t(title)}</h3>`+list.map(([kind,key,label,val])=>
+    `<label class="prrow"><span>${esc(label)}</span><input class="field" autocomplete="off" maxlength="20" data-kind="${kind}" data-key="${esc(key)}" value="${esc(val)}" oninput="setCode(this.dataset.kind,this.dataset.key,this.value);payrollNote()"></label>`).join('')).join('');
+  payrollNote(); $('payroll-modal').classList.add('on');
+}
+function closePayroll(){ $('payroll-modal').classList.remove('on'); }
+async function sendPayroll(){
+  const text=csvText([['Employee No','Employee','Date','Job No','Job','Cost Code','Cost Code Name','Pay Code','Pay Type','Hours'],...payrollRows()]);
+  const file=new File([text],`Payroll ${job.weekend}.csv`,{type:'text/csv'});
+  let share=false; try{ share=matchMedia('(pointer:coarse)').matches&&navigator.canShare({files:[file]}); }catch(e){}
+  if(share){ try{ await navigator.share({files:[file],title:file.name}); return; }catch(e){ if(e.name==='AbortError'||e.name==='InvalidStateError') return; } }
+  saveFile(file); toast(t('File downloaded'));
+}
+
+// ═══════════════════════════════════════════════
 //  EMAIL
 //  A mailto: link can't carry an attachment. Phones use the share sheet;
 //  computers download the PDF and open a draft to attach it to.
@@ -674,6 +747,7 @@ function openEdit(i){
   $('edit-name').value=workers[i].name;
   $('edit-role').value=workers[i].role||'';
   $('edit-rate').value=workers[i].rate||'';
+  $('edit-emp').value=codes.emp[nameKey(workers[i].name)]||'';
   $('edit-modal').classList.add('on');
   $('edit-name').focus({preventScroll:true});
 }
@@ -681,11 +755,12 @@ function closeEdit(){ $('edit-modal').classList.remove('on'); }
 function confirmEdit(){
   const name=$('edit-name').value.trim();
   if(!name){ $('edit-name').focus(); return; }
+  delete codes.emp[nameKey(workers[editIdx].name)]; setCode('emp',nameKey(name),$('edit-emp').value);
   Object.assign(workers[editIdx],{name,role:$('edit-role').value.trim(),rate:parseRate($('edit-rate').value)});
   persist(); persistMemory(); closeEdit(); render();
 }
 function openAdd(){
-  ['m-name','m-role','m-rate'].forEach(id=>$(id).value='');
+  ['m-name','m-role','m-rate','m-emp'].forEach(id=>$(id).value='');
   $('add-modal').classList.add('on');
   $('m-name').focus({preventScroll:true});
 }
@@ -693,13 +768,14 @@ function closeAdd(){ $('add-modal').classList.remove('on'); }
 function confirmAdd(){
   const name=$('m-name').value.trim();
   if(!name){ $('m-name').focus(); return; }
+  if($('m-emp').value.trim()) setCode('emp',nameKey(name),$('m-emp').value); // blank keeps the one already saved
   workers.push({name,role:$('m-role').value.trim(),rate:parseRate($('m-rate').value),jobs:[{name:'',costCode:'',hours:{}}]});
   job.holidays.forEach(d=>giveHoliday(workers.at(-1),d));
   persist(); persistMemory(); closeAdd(); render();
   $('sheet').lastElementChild.scrollIntoView({block:'center'});
   toast(t('Added %s',name));
 }
-[['edit-modal',closeEdit,confirmEdit],['add-modal',closeAdd,confirmAdd],['email-modal',closeEmail,sendEmail],['office-modal',closeOffice,sendOffice]].forEach(([id,close,ok])=>{
+[['edit-modal',closeEdit,confirmEdit],['add-modal',closeAdd,confirmAdd],['email-modal',closeEmail,sendEmail],['payroll-modal',closePayroll,()=>{}],['office-modal',closeOffice,sendOffice]].forEach(([id,close,ok])=>{
   $(id).addEventListener('click',e=>{ if(e.target===e.currentTarget) close(); });
   $(id).addEventListener('keydown',e=>{
     if(e.key==='Escape') close();

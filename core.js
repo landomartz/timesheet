@@ -9,6 +9,11 @@ const DS   = LANG==='es'
 function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 const nameKey=s=>String(s||'').normalize('NFD').replace(/\p{M}/gu,'').trim().replace(/\s+/g,' ').toLowerCase();
 function num(v){ return String(Math.round(v*100)/100); }
+function csvText(rows){
+  // A leading ' stops spreadsheets from running text that looks like a formula
+  const q=v=>{ if(typeof v==='number') return num(v); v=String(v); if(/^[=+\-@\t\r]/.test(v)) v="'"+v; return '"'+v.replace(/"/g,'""')+'"'; };
+  return '\ufeff'+rows.map(r=>r.map(q).join(',')).join('\r\n');
+}
 function n2(v){ return v===0?'—':num(v); }
 function hrs(j,d){ return parseFloat(j.hours?.[d])||0; }
 function sumDays(o){ return DAYS.reduce((a,d)=>a+o[d],0); }

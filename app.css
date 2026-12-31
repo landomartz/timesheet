@@ -201,3 +201,4 @@ form.row .who{min-width:140px}
 @media(max-width:768px){.dayrow strong{flex-basis:100%}.dayrow label{display:block;flex:1}#clock .dayrow input[type=time]{width:100%;margin-top:4px}.shift .who,.person .who{flex-basis:100%}.shift .hrs{margin-right:auto}}
 .shift{position:relative}.shift .who{padding-right:44px}.del{position:absolute;top:6px;right:0;width:44px;height:44px;border:0;background:none;color:#b42318;font-size:1.6rem;line-height:1}
 .jobtop .other{grid-column:1/-1}.jobtop .other[hidden]{display:none}
+.mbox h3{font-size:.92rem;margin:14px 0 8px}.prrow{display:grid;grid-template-columns:1fr 130px;gap:10px;align-items:center;margin-bottom:8px}.prrow .field{margin:0}#pr-note{margin-top:14px}

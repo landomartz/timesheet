@@ -30,6 +30,18 @@ const ES = {
   'Email timesheet':'Enviar por correo','Office email':'Correo de la oficina','Subject':'Asunto','Continue':'Continuar',
   'Next, choose your mail app. The PDF will be attached. The office email is copied, so just paste it in "To".':'Ahora escoge tu app de correo. El PDF ya va adjunto. El correo de la oficina queda copiado: solo pégalo en "Para".',
   'The PDF will download and your email will open. Attach the PDF before sending.':'Se va a descargar el PDF y se abrirá tu correo. Adjunta el PDF antes de enviar.',
+  // Payroll file
+  'Employee number (optional)':'Número de empleado (opcional)',
+  'The office can open this file or import it. Fill in the numbers when you have them. They stay saved on this phone.':'La oficina puede abrir este archivo o importarlo. Pon los números cuando los tengas. Se quedan guardados en este teléfono.',
+  'Get the file':'Sacar el archivo',
+  'Employee numbers':'Números de empleado',
+  'Job numbers':'Números de obra',
+  'Cost codes':'Códigos de costo',
+  'Pay codes':'Códigos de pago',
+  'Numbers missing: %s. The file still works to read or copy, but not to import by itself.':'Números que faltan: %s. El archivo sirve para leer o copiar, pero no para importarse solo.',
+  'All the numbers are in.':'Ya están todos los números.',
+  'Some hours have no cost code.':'Hay horas sin código de costo.',
+  'File downloaded':'Archivo descargado',
   // Crew clock
   'Delete':'Borrar','Deleted':'Borradas','Restore':'Recuperar','Delete these hours?':'¿Borrar estas horas?',
   'Rounding takes off %s min':'El redondeo quita %s min',
