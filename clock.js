@@ -49,8 +49,10 @@ function readShift(s){
   return {h,parts:parts.filter(x=>x.hours)};
 }
 let noLunch=[]; try{ if(!DEMO) noLunch=JSON.parse(localStorage.getItem('csp_nolunch')||'[]'); }catch(e){}
+// Deleted by the foreman: kept as approved with 0 hours, so it can be restored
+const isGone=s=>s.hours!=null&&+s.hours===0;
 const length=s=>new Date(s.ended_at)-new Date(s.started_at);
-const longest=s=>!shifts.some(x=>x.id!==s.id&&x.ended_at&&x.worker_id===s.worker_id&&dayOf(x.started_at)===dayOf(s.started_at)&&(length(x)>length(s)||length(x)===length(s)&&x.id<s.id));
+const longest=s=>!shifts.some(x=>x.id!==s.id&&!isGone(x)&&x.ended_at&&x.worker_id===s.worker_id&&dayOf(x.started_at)===dayOf(s.started_at)&&(length(x)>length(s)||length(x)===length(s)&&x.id<s.id));
 function toggleLunch(id){
   noLunch=noLunch.includes(id)?noLunch.filter(x=>x!==id):[...noLunch,id].slice(-300);
   try{ if(!DEMO) localStorage.setItem('csp_nolunch',JSON.stringify(noLunch)); }catch(e){}
@@ -68,7 +70,7 @@ const planned=(day,k)=>(starts.find(s=>s.day===day)?.[k]||starts.find(s=>!s.day)
 const startAt=day=>planned(day,'at');
 function counted(s){
   const day=dayOf(s.started_at), at=startAt(day), real=+new Date(s.started_at), open=at?+new Date(`${day}T${at}:00`):0;
-  const first=Math.max(open,...shifts.filter(x=>x.id!==s.id&&x.worker_id===s.worker_id&&x.ended_at&&dayOf(x.started_at)===day&&new Date(x.ended_at)<=real).map(x=>payOut(x.ended_at)));
+  const first=Math.max(open,...shifts.filter(x=>x.id!==s.id&&!isGone(x)&&x.worker_id===s.worker_id&&x.ended_at&&dayOf(x.started_at)===day&&new Date(x.ended_at)<=real).map(x=>payOut(x.ended_at)));
   const from=Math.max(first,payIn(real)), end=+new Date(s.ended_at), to=payOut(end);
   const worked=Math.max(0,(to-from)/36e5), lunch=worked>5&&longest(s)&&!noLunch.includes(s.id);
   // Minutes worked that rounding leaves out, so the foreman sees it before approving
@@ -168,7 +170,7 @@ function placeTag(place,ft,label,site,where){
 // the nearest quarter hour, so 7:07 is not late. A day counts as
 // missed only if somebody else in the crew worked it.
 function attendance(){
-  const all=[...past,...shifts], today=toISO(new Date()), workdays=[...new Set(all.map(s=>dayOf(s.started_at)))].sort().reverse();
+  const all=[...past,...shifts].filter(s=>!isGone(s)), today=toISO(new Date()), workdays=[...new Set(all.map(s=>dayOf(s.started_at)))].sort().reverse();
   return crew.map(w=>{
     const days=[], since=w.created_at?dayOf(w.created_at):'';
     workdays.forEach(d=>{
@@ -191,7 +193,7 @@ function attendanceHTML(){
 }
 const looksGood=s=>s.hours==null&&s.ended_at&&s.in_place==='here'&&s.out_place==='here'&&(s.moves||[]).every(m=>m.arrived_at&&m.place==='here')&&(!s.out_site||s.out_site===(lastMove(s)||{site:s.site_name}).site)&&!splits[s.id]&&!counted(s).early;
 function drawCrew(){
-  const now=shifts.filter(isOpen), review=shifts.filter(s=>s.hours==null&&!isOpen(s)), done=shifts.filter(s=>s.hours!=null);
+  const now=shifts.filter(isOpen), review=shifts.filter(s=>s.hours==null&&!isOpen(s)), done=shifts.filter(s=>s.hours!=null&&!isGone(s)), gone=shifts.filter(isGone);
   const good=review.filter(looksGood).length, current=week===thisWeekEnd();
   const keep={}; ['new-worker','new-site','new-radius','f-who','f-day','f-in','f-out'].forEach(id=>{ if($(id)) keep[id]=$(id).value; });
   const counts=s=>{ if(!s.ended_at||s.hours!=null) return ''; const c=counted(s);
@@ -200,7 +202,7 @@ function drawCrew(){
   const route=s=>{ let from=s.started_at, job=s.site_name||s.in_note; const out=[], leg=(n,a,b)=>out.push(`${esc(n||t('job without name'))} ${time(a)} – ${b?time(b):t('now')}`);
     s.moves.forEach(m=>{ leg(job,from,m.left_at); leg(t('Drive'),m.left_at,m.arrived_at||s.ended_at); from=m.arrived_at; job=m.site||m.note; }); if(from) leg(job,from,s.ended_at); return out.join('<br>'); };
   const partsHTML=s=>`<div class="parts">${partsOf(s).map((p,i)=>`<div><input class="field" list="dl-sites" maxlength="80" placeholder="${t('Job name')}" aria-label="${t('Job name')}" value="${esc(p.job)}" oninput="setPart('${s.id}',${i},'job',this.value)"><input class="field" inputmode="decimal" maxlength="5" aria-label="${t('Hours')}" value="${esc(p.hours)}" oninput="setPart('${s.id}',${i},'hours',this.value)"></div>`).join('')}<strong id="sum-${s.id}">${partSum(partsOf(s))}</strong></div>`;
-  const card=s=>`<div class="row shift"><div class="who"><strong>${esc(s.worker_name)}</strong><small>${dayName(s.started_at)} · ${time(s.started_at)} – ${s.ended_at?time(s.ended_at):t('no clock out')}${s.site_name&&!s.moves?.length?' · '+esc(s.site_name):''}</small>${(s.moves||[]).length?`<small>${route(s)}</small>`:''}${counts(s)}
+  const card=s=>`<div class="row shift"><button class="del" onclick="removeShift('${s.id}')" aria-label="${t('Delete')}: ${esc(s.worker_name)}, ${dayName(s.started_at)} ${time(s.started_at)}">×</button><div class="who"><strong>${esc(s.worker_name)}</strong><small>${dayName(s.started_at)} · ${time(s.started_at)} – ${s.ended_at?time(s.ended_at):t('no clock out')}${s.site_name&&!s.moves?.length?' · '+esc(s.site_name):''}</small>${(s.moves||[]).length?`<small>${route(s)}</small>`:''}${counts(s)}
       <div class="tags">${placeTag(s.in_place,s.in_ft,'In','',s.in_note)}${s.ended_at&&s.out_place?placeTag(s.out_place,s.out_ft,'Out',s.out_site!==(lastMove(s)||{site:s.site_name}).site&&s.out_site,s.out_note):''}</div>
       ${s.hours==null&&s.ended_at&&(counted(s).lunch||noLunch.includes(s.id))?`<button class="nolunch" aria-pressed="${noLunch.includes(s.id)}" onclick="toggleLunch('${s.id}')">${t('No lunch')}</button>`:''}${s.hours==null&&s.ended_at&&!partsOf(s)?`<button class="nolunch" onclick="splitShift('${s.id}')">${t('Two jobs')}</button>`:''}</div>
     ${s.hours!=null?`<strong>${s.parts?s.parts.map(p=>`${esc(p.job)}: ${num(p.hours)} h`).join('<br>'):`${num(s.hours)} h`}</strong><button class="linkbtn" onclick="review('${s.id}',true)">${t('Change')}</button>`
@@ -218,7 +220,8 @@ function drawCrew(){
     ${good>1?`<div class="row"><button class="btn" onclick="approveGood()">${t('Approve the %s that were at the job',good)}</button></div>`:''}
     ${byDay(review)}</section>
   <section class="panel"><h2>${t('Approved')} (${done.length})</h2>${byDay(done)}
-    <div class="row"><button class="btn btn-main" onclick="fill()" ${done.length?'':'disabled'}>${t('Put in the timesheet')}</button></div></section>
+    <div class="row"><button class="btn btn-main" onclick="fill()" ${done.length||gone.length?'':'disabled'}>${t('Put in the timesheet')}</button></div>
+    ${gone.length?`<details class="att" ${showGone?'open':''} ontoggle="showGone=this.open"><summary><strong>${t('Deleted')} (${gone.length})</strong></summary>${gone.map(s=>`<div class="row"><div class="who"><strong>${esc(s.worker_name)}</strong><small>${span(s)}</small></div><button class="linkbtn" onclick="review('${s.id}',true)">${t('Restore')}</button></div>`).join('')}</details>`:''}</section>
   <section class="panel"><h2>${t('Attendance')}</h2><p>${t('This week and the three before, with the real times. Tap a name to see each day.')}</p>${attendanceHTML()}</section>
   <section class="panel"><h2>${t('Somebody forgot?')}</h2><p>${t('Add their time here. It is marked as typed by you.')}</p>
     <form class="row forgot" onsubmit="addForgot(event)"><select class="field" id="f-who" aria-label="${t('Worker')}">${crew.map(w=>`<option value="${w.id}">${esc(w.name)}</option>`).join('')}</select>
@@ -247,8 +250,16 @@ async function review(id,undo){
     await api.review(id,v.h,s.ended_at,v.parts);
     if(!undo){ delete drafts[id]; delete splits[id]; }
     else if(s.parts) splits[id]=s.parts.map(p=>({job:p.job,hours:num(p.hours)}));
-    else drafts[id]=num(s.hours);
+    else if(!isGone(s)) drafts[id]=num(s.hours);
   }catch(e){ say(e); }
+  await loadCrew();
+}
+let showGone=false;
+const span=s=>`${dayName(s.started_at)} · ${time(s.started_at)} – ${s.ended_at?time(s.ended_at):t('no clock out')}`;
+async function removeShift(id){
+  const s=shifts.find(x=>x.id===id);
+  if(!confirm(t('Delete these hours?')+'\n'+s.worker_name+'\n'+span(s))) return;
+  try{ await api.review(id,0,s.ended_at,null); delete drafts[id]; delete splits[id]; toast(t('Deleted')); }catch(e){ say(e); }
   await loadCrew();
 }
 async function saveStart(day,key,value){
@@ -328,6 +339,7 @@ function mergeClock(saved,list,weekEnd){
   });
   byWorker.forEach((c,k)=>{
     let w=d.workers.find(x=>nameKey(x.name)===k);
+    if(!w&&!Object.values(c.days).some(x=>Object.values(x).some(Boolean))) return; // only deleted hours
     if(!w){ w={name:c.name,role:'',rate:'',jobs:[]}; (d.job.holidays||[]).forEach(h=>{ let j=w.jobs.find(isHoliday); if(!j) w.jobs.push(j={name:HOLIDAY,costCode:'',hours:{}}); j.hours[h]=8; }); d.workers.push(w); }
     for(const day in c.days){
       const old=w.jobs.filter(j=>!isHoliday(j)&&hrs(j,day));

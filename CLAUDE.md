@@ -30,6 +30,7 @@ Este repositorio es público: aquí no van nombres de personas, correos, precios
 - Reloj: "Asistencia" muestra al foreman quién llegó tarde, se fue temprano o no marcó en 4 semanas, con las horas reales. La hora de salida normal solo sirve para eso, no cambia las horas.
 - Reloj: al cambiar de trabajo no se marca salida: "Going to another job" y "I arrived". El tiempo sigue, el camino cuenta para el trabajo al que van, y la hoja recibe las horas de cada trabajo. Si lo olvidan, el foreman usa "Two jobs".
 - Reloj: si se le olvida a alguien, lo pone el foreman y queda marcado así. Fuera de la obra, la app pregunta dónde está (White Cap, Home Depot, R&W, oficina, otro).
+- Reloj: la × borra una marca repetida. No la quita de la base de datos: la deja aprobada en 0 horas, en "Deleted", y se puede recuperar.
 - Reloj: la ubicación solo se revisa al marcar y solo se guarda la distancia. No detecta a quien se va al carro a medio turno.
 - Se aceptan decimales con punto o coma (9.5, 9,5, 8.25).
 - Al escribir horas no se debe redibujar la página: solo `updateCalc()`. Redibujar cierra el teclado y hace brincar la pantalla.

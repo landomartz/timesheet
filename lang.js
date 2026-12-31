@@ -31,6 +31,7 @@ const ES = {
   'Next, choose your mail app. The PDF will be attached. The office email is copied, so just paste it in "To".':'Ahora escoge tu app de correo. El PDF ya va adjunto. El correo de la oficina queda copiado: solo pégalo en "Para".',
   'The PDF will download and your email will open. Attach the PDF before sending.':'Se va a descargar el PDF y se abrirá tu correo. Adjunta el PDF antes de enviar.',
   // Crew clock
+  'Delete':'Borrar','Deleted':'Borradas','Restore':'Recuperar','Delete these hours?':'¿Borrar estas horas?',
   'Rounding takes off %s min':'El redondeo quita %s min',
   "Going to another job":"Voy a otro trabajo",
   "I arrived":"Ya llegué",
