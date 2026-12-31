@@ -4,14 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <!-- Raise this and every ?v= together on each release; open apps then update themselves -->
-<meta name="app-version" content="19">
+<meta name="app-version" content="20">
 <meta name="theme-color" content="#14213d">
 <title>CrewSheet Pro</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icons/crewsheet-192.png">
 <link rel="apple-touch-icon" href="icons/crewsheet-180.png">
 <meta name="apple-mobile-web-app-title" content="CrewSheet">
-<link rel="stylesheet" href="app.css?v=19">
+<link rel="stylesheet" href="app.css?v=20">
 </head>
 <body>
 
@@ -65,6 +65,7 @@
 <div id="toast" role="status"></div>
 <datalist id="dl-workers"></datalist>
 <datalist id="dl-jobs"></datalist>
+<datalist id="dl-codes"></datalist>
 
 <div id="edit-modal" class="overlay">
   <div class="mbox" role="dialog" aria-labelledby="edit-title">
@@ -126,13 +127,13 @@
   </div>
 </div>
 
-<script src="lang.js?v=19"></script>
+<script src="lang.js?v=20"></script>
 <script src="jspdf.umd.min.js"></script>
 <script src="supabase.umd.js"></script>
-<script src="config.js?v=19"></script>
-<script src="core.js?v=19"></script>
-<script src="cloud.js?v=19"></script>
-<script src="receipts.js?v=19"></script>
+<script src="config.js?v=20"></script>
+<script src="core.js?v=20"></script>
+<script src="cloud.js?v=20"></script>
+<script src="receipts.js?v=20"></script>
 <script>
 // ═══════════════════════════════════════════════
 //  CONSTANTS + STATE
@@ -140,6 +141,8 @@
 // Filled in for everyone; can still be changed on each phone
 const DEFAULT_COMPANY = '4F STRUCTURAL CONCRETE AND MASONRY';
 const COST_CODES = ['1-Foundations','2-Slab on Grade','3-Slab off Grade','4-Masonry'];
+const OTHER_CODE = 'Other'; // or whatever the foreman writes instead
+const isOther = j=>!!j.costCode&&!COST_CODES.includes(j.costCode);
 const ICON_EDIT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>';
 const ICON_X    = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 
@@ -251,7 +254,7 @@ function render(){
     `<div id="empty"><h2>${t('No workers yet')}</h2><p>${t('Add your crew to start filling in hours.')}</p>
      <button class="btn btn-main" onclick="openAdd()">${t('+ Add worker')}</button></div>`;
   workers.forEach((_,wi)=>updateCalc(wi));
-  updateTotals();
+  updateTotals(); updateCodes();
   window.scrollTo(0,y);
 }
 
@@ -265,8 +268,11 @@ function cardHTML(w,wi){
         <select class="field" aria-label="${t('Cost code')}" onchange="setCostCode(${wi},${ji},this.value)">
           <option value="">${t('Cost code')}</option>
           ${COST_CODES.map(c=>`<option value="${c}"${j.costCode===c?' selected':''}>${LANG==='es'?t(c):c.replace('-',' - ')}</option>`).join('')}
+          <option value="${OTHER_CODE}"${isOther(j)?' selected':''}>${t('Other')}</option>
         </select>
         ${canDel?`<button class="icon" onclick="removeJobEntry(${wi},${ji})" aria-label="${t('Remove job')}">${ICON_X}</button>`:''}
+        <input class="field other" id="cc-${wi}-${ji}" list="dl-codes" maxlength="26" placeholder="${t('What work is it?')}" aria-label="${t('What work is it?')}"
+          value="${j.costCode===OTHER_CODE?'':esc(j.costCode)}" oninput="setOtherCode(${wi},${ji},this.value)" onblur="updateCodes()" ${isOther(j)?'':'hidden'}>
       </div>
       <div class="days">
         ${DAYS.map(d=>`<div class="day">
@@ -335,7 +341,17 @@ function tidyH(wi,ji,day,inp){
   if(inp.isConnected) inp.value=workers[wi]?.jobs[ji]?.hours[day]||'';
 }
 function setJobName(wi,ji,name){ workers[wi].jobs[ji].name=name; persist(); updateCalc(wi); }
-function setCostCode(wi,ji,val){ workers[wi].jobs[ji].costCode=val; persist(); }
+function setCostCode(wi,ji,val){
+  workers[wi].jobs[ji].costCode=val; persist();
+  const f=$(`cc-${wi}-${ji}`); f.value=''; f.hidden=val!==OTHER_CODE; if(!f.hidden) f.focus();
+}
+// Never redraws: that would close the keyboard
+function setOtherCode(wi,ji,val){ workers[wi].jobs[ji].costCode=val.trim()||OTHER_CODE; persist(); }
+// Offer what was already written for one worker to the rest of the crew
+function updateCodes(){
+  const used=new Set(workers.flatMap(w=>w.jobs).filter(j=>isOther(j)&&j.costCode!==OTHER_CODE).map(j=>j.costCode));
+  $('dl-codes').innerHTML=[...used].map(c=>`<option value="${esc(c)}">`).join('');
+}
 function addJobEntry(wi){ workers[wi].jobs.push({name:'',costCode:'',hours:{}}); persist(); render(); }
 function removeJobEntry(wi,ji){
   if(workers[wi].jobs.length<=1) return;

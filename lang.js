@@ -12,7 +12,7 @@ const ES = {
   'No workers yet':'Todavía no hay trabajadores','Add your crew to start filling in hours.':'Agrega a tu gente para empezar a poner horas.',
   '+ Add worker':'+ Agregar trabajador','+ Add job':'+ Agregar trabajo','Worker':'Trabajador',
   'Job name':'Nombre del trabajo','Cost code':'Código de costo','Remove job':'Quitar trabajo','Edit %s':'Editar a %s','Remove %s':'Quitar a %s',
-  '1-Foundations':'1 - Cimientos','2-Slab on Grade':'2 - Losa sobre suelo','3-Slab off Grade':'3 - Losa elevada','4-Masonry':'4 - Albañilería',
+  '1-Foundations':'1 - Cimientos','2-Slab on Grade':'2 - Losa sobre suelo','3-Slab off Grade':'3 - Losa elevada','4-Masonry':'4 - Albañilería','Other':'Otro','What work is it?':'¿Qué trabajo es?',
   'Hours':'Horas','Reg':'Reg','Holiday':'Festivo','OT':'Extra (OT)','Gross':'Bruto',
   'Paid holiday: does not count toward overtime':'Festivo pagado: no cuenta para overtime',
   'Job total %s h:':'Total del trabajo %s h:','%s regular':'%s regulares','%s overtime':'%s extra',
